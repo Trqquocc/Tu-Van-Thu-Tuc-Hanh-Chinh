@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo Chat - Tư vấn Thủ tục Hành chính</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .demo-container {
+      text-align: center;
+      color: white;
+      max-width: 600px;
+    }
+
+    .demo-container h1 {
+      font-size: 2rem;
+      margin-bottom: 12px;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    .demo-container p {
+      font-size: 1.1rem;
+      opacity: 0.9;
+      margin-bottom: 24px;
+      line-height: 1.6;
+    }
+
+    .info-card {
+      background: rgba(255,255,255,0.15);
+      backdrop-filter: blur(10px);
+      border-radius: 16px;
+      padding: 24px;
+      margin-top: 20px;
+      text-align: left;
+    }
+
+    .info-card h3 {
+      font-size: 1rem;
+      margin-bottom: 12px;
+      opacity: 0.95;
+    }
+
+    .code-block {
+      background: rgba(0,0,0,0.3);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: 'Fira Code', 'Courier New', monospace;
+      font-size: 0.85rem;
+      overflow-x: auto;
+      white-space: pre;
+      line-height: 1.5;
+    }
+
+    .arrow-hint {
+      margin-top: 24px;
+      font-size: 1rem;
+      animation: bounce 2s infinite;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .features {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .feature-item {
+      background: rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: left;
+    }
+
+    .feature-item strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 0.95rem;
+    }
+
+    .feature-item span {
+      font-size: 0.85rem;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <div class="demo-container">
+    <h1>Demo Chatbox Tu van TTHC</h1>
+    <p>
+      Bam vao nut chat o goc phai ben duoi de thu trai nghiem chatbox.
+      AI se tu dong tra loi khi khong co nhan vien tham gia hoi thoai.
+    </p>
+
+    <div class="features">
+      <div class="feature-item">
+        <strong>AI Tu dong</strong>
+        <span>Bot tra loi ngay khi khong co nhan vien</span>
+      </div>
+      <div class="feature-item">
+        <strong>Chuyen tiep</strong>
+        <span>Nhan vien tham gia, bot tu dong rut</span>
+      </div>
+      <div class="feature-item">
+        <strong>Streaming</strong>
+        <span>Hien thi phan hoi theo thoi gian thuc</span>
+      </div>
+      <div class="feature-item">
+        <strong>Tich hop de dang</strong>
+        <span>Chi can 1 dong script de nhung</span>
+      </div>
+    </div>
+
+    <div class="info-card">
+      <h3>Tich hop vao website cua ban:</h3>
+      <div class="code-block">&lt;script
+  src="https://your-domain.com/widget/tthc-chat.js"
+  data-server="https://your-domain.com"&gt;
+&lt;/script&gt;</div>
+    </div>
+
+    <div class="arrow-hint">
+      Bam nut chat ben duoi de thu
+    </div>
+  </div>
+
+  <!-- Load widget in dev mode via Vite -->
+  <script type="module" src="/src/index.tsx"></script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react';
+import { MoreHorizontal, Phone, Mail, Globe, MapPin, Tag } from 'lucide-react';
+import { Conversation, Visitor, VisitorType } from '../../types';
+import apiClient from '../../api/api-client';
+import { CollapsibleSection, EditableInfoRow } from './inbox-profile-info-row';
+import InboxProfileLabels from './inbox-profile-labels';
+import InboxProfileActivities from './inbox-profile-activities';
+
+interface Props {
+  conversation: Conversation | null;
+  onLabelsChange?: (conversationId: string, labels: string[]) => void;
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(' ')
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(-2)
+    .join('')
+    .toUpperCase();
+}
+
+export default function InboxCustomerProfile({ conversation, onLabelsChange }: Props) {
+  const [visitor, setVisitor] = useState<Visitor | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Messages for activities come from conversation detail; fetch separately
+  const [messages, setMessages] = useState<import('../../types').Message[]>([]);
+
+  useEffect(() => {
+    if (!conversation) {
+      setVisitor(null);
+      setMessages([]);
+      return;
+    }
+
+    // Fetch visitor profile
+    setLoading(true);
+    setError(null);
+    apiClient
+      .get<Visitor>(`/visitors/${conversation.visitor_id}`)
+      .then((res) => setVisitor(res.data))
+      .catch(() => setError('Không thể tải thông tin khách'))
+      .finally(() => setLoading(false));
+
+    // Fetch conversation detail to get messages for activities
+    apiClient
+      .get<{ messages: import('../../types').Message[] }>(`/conversations/${conversation.id}`)
+      .then((res) => setMessages(res.data.messages ?? []))
+      .catch(() => { /* non-critical — activities section will show empty */ });
+  }, [conversation?.id, conversation?.visitor_id]);
+
+  if (!conversation) {
+    return (
+      <div className="w-[240px] flex-shrink-0 bg-white border-l border-gray-200 flex items-center justify-center text-gray-400 text-xs">
+        Chọn hội thoại để xem thông tin
+      </div>
+    );
+  }
+
+  const visitorName = visitor?.name || conversation.visitor_name || 'Khách vô danh';
+
+  const TYPE_LABELS: Record<VisitorType, { label: string; color: string; bg: string }> = {
+    guest: { label: 'Khách vãng lai', color: 'bg-yellow-100 text-yellow-700', bg: '#FEF3C7' },
+    lead: { label: 'Tiềm năng', color: 'bg-blue-100 text-blue-700', bg: '#DBEAFE' },
+    customer: { label: 'Khách hàng', color: 'bg-purple-100 text-purple-700', bg: '#EDE9FE' },
+  };
+  const visitorType = (visitor?.type || 'guest') as VisitorType;
+  const typeInfo = TYPE_LABELS[visitorType];
+
+  /** Patch the visitor type */
+  async function handleTypeChange(newType: VisitorType) {
+    if (!visitor || newType === visitor.type) return;
+    try {
+      const res = await apiClient.patch<Visitor>(`/visitors/${visitor.id}`, { type: newType });
+      setVisitor(res.data);
+    } catch {
+      // Silently fail
+    }
+  }
+
+  /** Patch the notes field on blur */
+  async function handleNoteBlur(notes: string) {
+    if (!visitor) return;
+    try {
+      const res = await apiClient.patch<Visitor>(`/visitors/${visitor.id}`, { notes: notes || null });
+      setVisitor(res.data);
+    } catch {
+      // Silently fail — user still sees their typed value
+    }
+  }
+
+  return (
+    <div className="w-[240px] flex-shrink-0 flex flex-col h-full bg-white border-l border-gray-200 overflow-y-auto">
+      {/* Header */}
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200">
+        <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+          {visitor?.avatar_url ? (
+            <img src={visitor.avatar_url} alt={visitorName} className="w-8 h-8 rounded-full object-cover" />
+          ) : (
+            getInitials(visitorName)
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-gray-900 truncate">{visitorName}</div>
+          {loading ? (
+            <div className="text-[10px] text-gray-400">Đang tải...</div>
+          ) : error ? (
+            <div className="text-[10px] text-red-400">Lỗi tải dữ liệu</div>
+          ) : (
+            <select
+              value={visitorType}
+              onChange={(e) => handleTypeChange(e.target.value as VisitorType)}
+              className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-400 ${typeInfo.color}`}
+              style={{ backgroundColor: typeInfo.bg }}
+            >
+              {(Object.keys(TYPE_LABELS) as VisitorType[]).map((t) => (
+                <option key={t} value={t}>{TYPE_LABELS[t].label}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <button className="p-1 text-gray-400 hover:text-gray-600 rounded transition-colors flex-shrink-0">
+          <MoreHorizontal size={16} />
+        </button>
+      </div>
+
+      {error && (
+        <div className="px-4 py-2 text-[11px] text-red-500 bg-red-50 border-b border-red-100">
+          {error}
+        </div>
+      )}
+
+      {/* Information */}
+      <CollapsibleSection title="Thông tin">
+        <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+          <Tag size={12} className="text-gray-400 flex-shrink-0" />
+          <span className="text-gray-500 w-14 flex-shrink-0">Loại</span>
+          <select
+            value={visitorType}
+            onChange={(e) => handleTypeChange(e.target.value as VisitorType)}
+            className={`text-xs px-2 py-0.5 rounded-full font-medium border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-400 ${typeInfo.color}`}
+            style={{ backgroundColor: typeInfo.bg }}
+          >
+            {(Object.keys(TYPE_LABELS) as VisitorType[]).map((t) => (
+              <option key={t} value={t}>{TYPE_LABELS[t].label}</option>
+            ))}
+          </select>
+        </div>
+        <EditableInfoRow readOnly icon={Phone} label="Điện thoại" fieldKey="phone" value={visitor?.phone ?? ''} />
+        <EditableInfoRow readOnly icon={Mail} label="Email" fieldKey="email" value={visitor?.email ?? ''} />
+        <EditableInfoRow readOnly icon={Globe} label="Quốc gia" fieldKey="country" value={visitor?.country ?? ''} />
+        <EditableInfoRow readOnly icon={MapPin} label="Thành phố" fieldKey="city" value={visitor?.city ?? ''} />
+      </CollapsibleSection>
+
+      {/* Labels */}
+      <CollapsibleSection title="Nhãn khách hàng">
+        {visitor ? (
+          <InboxProfileLabels
+            visitorId={visitor.id}
+            labels={visitor.labels}
+            onChange={(labels) => {
+              setVisitor((prev) => prev ? { ...prev, labels } : prev);
+              if (conversation) onLabelsChange?.(conversation.id, labels);
+            }}
+          />
+        ) : (
+          <div className="px-4 text-xs text-gray-400 italic">Đang tải...</div>
+        )}
+      </CollapsibleSection>
+
+      {/* Notes — sticky note style */}
+      <CollapsibleSection title="Ghi chú nội bộ">
+        <div className="px-3 pb-1">
+          <textarea
+            key={visitor?.id}
+            defaultValue={visitor?.notes ?? ''}
+            onBlur={(e) => handleNoteBlur(e.target.value)}
+            placeholder="Thêm ghi chú về khách hàng này..."
+            rows={3}
+            className="w-full text-xs text-yellow-900 placeholder-yellow-600/50 bg-yellow-50 border border-yellow-200 rounded-lg p-2 resize-none focus:outline-none focus:ring-1 focus:ring-yellow-400"
+          />
+        </div>
+      </CollapsibleSection>
+
+      {/* Activities */}
+      <CollapsibleSection title="Hoạt động" defaultOpen={false}>
+        <InboxProfileActivities messages={messages} />
+      </CollapsibleSection>
+    </div>
+  );
+}
