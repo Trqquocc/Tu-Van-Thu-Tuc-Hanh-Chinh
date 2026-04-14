@@ -1,0 +1,160 @@
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.models.conversation import Conversation
+from app.models.message import Message
+from app.models.visitor import Visitor
+
+
+async def get_or_create_visitor(db: AsyncSession, session_id: str) -> Visitor:
+    result = await db.execute(select(Visitor).where(Visitor.session_id == session_id))
+    visitor = result.scalar_one_or_none()
+    if not visitor:
+        visitor = Visitor(session_id=session_id)
+        db.add(visitor)
+        await db.commit()
+        await db.refresh(visitor)
+    return visitor
+
+
+async def get_or_create_conversation(
+    db: AsyncSession, visitor: Visitor, channel_id: str | None = None
+) -> tuple[Conversation, bool]:
+    """Get active conversation or create new one for visitor. Returns (conversation, is_new)."""
+    result = await db.execute(
+        select(Conversation)
+        .where(Conversation.visitor_id == visitor.id, Conversation.status.notin_(["closed", "spam"]))
+        .order_by(Conversation.created_at.desc())
+    )
+    conv = result.scalar_one_or_none()
+    if not conv:
+        conv = Conversation(
+            visitor_id=visitor.id,
+            status="bot",
+            channel_id=channel_id or None,
+        )
+        db.add(conv)
+        await db.commit()
+        await db.refresh(conv)
+        return conv, True
+    if channel_id and not conv.channel_id:
+        # Update channel_id on existing conversations missing it
+        conv.channel_id = channel_id
+        await db.commit()
+        await db.refresh(conv)
+    return conv, False
+
+
+async def save_message(
+    db: AsyncSession,
+    conversation_id: UUID,
+    sender_type: str,
+    content: str,
+    sender_id: UUID | None = None,
+) -> Message:
+    msg = Message(
+        conversation_id=conversation_id,
+        sender_type=sender_type,
+        content=content,
+        sender_id=sender_id,
+    )
+    db.add(msg)
+    await db.commit()
+    await db.refresh(msg)
+    return msg
+
+
+async def list_conversations(
+    db: AsyncSession,
+    status_filter: str | None = None,
+    agent_id: UUID | None = None,
+) -> list[dict]:
+    """List conversations with last message preview."""
+    from app.models.agent import Agent
+    query = (
+        select(Conversation)
+        .options(
+            selectinload(Conversation.visitor),
+            selectinload(Conversation.assigned_agent),
+            selectinload(Conversation.channel),
+        )
+    )
+    if status_filter:
+        query = query.where(Conversation.status == status_filter)
+    if agent_id:
+        query = query.where(Conversation.assigned_agent_id == agent_id)
+    query = query.order_by(Conversation.updated_at.desc())
+
+    result = await db.execute(query)
+    conversations = result.scalars().all()
+
+    items = []
+    for conv in conversations:
+        # Get last message
+        last_msg_result = await db.execute(
+            select(Message)
+            .where(Message.conversation_id == conv.id)
+            .order_by(Message.created_at.desc())
+            .limit(1)
+        )
+        last_msg = last_msg_result.scalar_one_or_none()
+
+        items.append({
+            "id": conv.id,
+            "visitor_id": conv.visitor_id,
+            "assigned_agent_id": conv.assigned_agent_id,
+            "assigned_agent_name": conv.assigned_agent.full_name if conv.assigned_agent else None,
+            "status": conv.status,
+            "source": conv.source or "web",
+            "topic": conv.topic,
+            "created_at": conv.created_at,
+            "updated_at": conv.updated_at,
+            "closed_at": conv.closed_at,
+            "visitor_name": conv.visitor.name or f"Khách #{str(conv.visitor.session_id)[:8]}",
+            "last_message": last_msg.content[:100] if last_msg else None,
+            "unread_count": 0,
+            "visitor_labels": conv.visitor.labels or [],
+            "channel_id": str(conv.channel_id) if conv.channel_id else None,
+            "channel_name": conv.channel.channel_name if conv.channel else None,
+        })
+    return items
+
+
+async def get_conversation_with_messages(
+    db: AsyncSession, conversation_id: UUID
+) -> Conversation | None:
+    result = await db.execute(
+        select(Conversation)
+        .options(
+            selectinload(Conversation.messages),
+            selectinload(Conversation.visitor),
+            selectinload(Conversation.assigned_agent),
+        )
+        .where(Conversation.id == conversation_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_messages_paginated(
+    db: AsyncSession, conversation_id: UUID, page: int = 1, page_size: int = 50
+) -> tuple[list[Message], int]:
+    # Count
+    count_result = await db.execute(
+        select(func.count()).where(Message.conversation_id == conversation_id)
+    )
+    total = count_result.scalar()
+
+    # Fetch page
+    offset = (page - 1) * page_size
+    result = await db.execute(
+        select(Message)
+        .where(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at.asc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    messages = result.scalars().all()
+    return messages, total

@@ -1,0 +1,183 @@
+"""Agent dashboard WebSocket endpoint."""
+
+import json
+import logging
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from app.database import async_session
+from app.services.auth import decode_token
+from app.services.conversation import save_message
+from app.ws.manager import manager
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+
+@router.websocket("/ws/agent")
+async def websocket_agent(ws: WebSocket, token: str = ""):
+    """Agent WS: authenticate via token query param, receive/send messages."""
+    try:
+        agent_id = decode_token(token)
+    except Exception:
+        await ws.close(code=4001, reason="Token không hợp lệ")
+        return
+
+    agent_id_str = str(agent_id)
+    await manager.connect_agent(agent_id_str, ws)
+
+    try:
+        while True:
+            raw = await ws.receive_text()
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+
+            msg_type = data.get("type")
+
+            # Agent sends a message to a conversation
+            if msg_type == "message":
+                conv_id = data.get("conversation_id")
+                content = data.get("content", "").strip()
+                if not conv_id or not content:
+                    continue
+
+                async with async_session() as db:
+                    msg = await save_message(db, conv_id, "agent", content, agent_id)
+
+                    # Find visitor session_id for this conversation
+                    from sqlalchemy import select
+                    from sqlalchemy.orm import selectinload
+                    from app.models.conversation import Conversation
+
+                    result = await db.execute(
+                        select(Conversation)
+                        .options(selectinload(Conversation.visitor))
+                        .where(Conversation.id == conv_id)
+                    )
+                    conv = result.scalar_one_or_none()
+
+                    # Auto-assign: if conversation is in "bot" mode,
+                    # automatically switch to "agent" mode so bot stops replying
+                    if conv and conv.status == "bot":
+                        conv.status = "agent"
+                        conv.assigned_agent_id = agent_id
+                        await db.commit()
+                        await db.refresh(conv)
+
+                        # Notify visitor about agent takeover
+                        if conv.visitor:
+                            await manager.send_to_visitor(conv.visitor.session_id, {
+                                "type": "status_change",
+                                "status": "agent",
+                            })
+                        # Notify all agents about conversation status change
+                        await manager.broadcast_to_agents({
+                            "type": "conversation_updated",
+                            "conversation_id": str(conv_id),
+                            "status": "agent",
+                            "assigned_agent_id": agent_id_str,
+                        })
+
+                if conv and conv.visitor:
+                    # Forward to in-app widget visitor (built-in chat)
+                    await manager.send_to_visitor(conv.visitor.session_id, {
+                        "type": "message",
+                        "sender_type": "agent",
+                        "content": content,
+                        "id": str(msg.id),
+                    })
+
+                    # If the conversation came from an external platform
+                    # (facebook/zalo), also push the agent reply via the
+                    # platform Send API so the end user receives it.
+                    platform = conv.visitor.platform
+                    ext_uid = conv.visitor.external_user_id
+                    logger.info(
+                        "Agent reply conv=%s platform=%s ext_uid=%s channel_id=%s",
+                        conv_id, platform, ext_uid, conv.channel_id,
+                    )
+                    if platform and platform not in ("web", None):
+                        try:
+                            from sqlalchemy import select as _sel
+                            from app.models.channel_integration import ChannelIntegration
+                            from app.services.channels.dispatcher import dispatcher
+
+                            async with async_session() as db2:
+                                integration = None
+                                if conv.channel_id is not None:
+                                    ir = await db2.execute(
+                                        _sel(ChannelIntegration).where(
+                                            ChannelIntegration.channel_id == conv.channel_id,
+                                            ChannelIntegration.platform == platform,
+                                        )
+                                    )
+                                    integration = ir.scalar_one_or_none()
+                                    logger.info(
+                                        "Primary integration lookup channel_id=%s: %s",
+                                        conv.channel_id,
+                                        "FOUND" if integration else "NOT FOUND",
+                                    )
+                                if integration is None:
+                                    # Fallback: find any active integration for this platform
+                                    ir2 = await db2.execute(
+                                        _sel(ChannelIntegration).where(
+                                            ChannelIntegration.platform == platform,
+                                            ChannelIntegration.status == "active",
+                                        )
+                                    )
+                                    integration = ir2.scalars().first()
+                                    logger.info(
+                                        "Fallback integration lookup platform=%s: %s",
+                                        platform,
+                                        f"FOUND {integration.id}" if integration else "NOT FOUND",
+                                    )
+                            if integration and ext_uid:
+                                logger.info(
+                                    "Sending to %s: integration=%s recipient=%s",
+                                    platform, integration.id, ext_uid,
+                                )
+                                await dispatcher.send(integration, ext_uid, content)
+                                logger.info("Send to %s SUCCESS for conv=%s", platform, conv_id)
+                            else:
+                                logger.warning(
+                                    "Cannot send to %s: integration=%s ext_uid=%s",
+                                    platform, integration, ext_uid,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "Failed to push agent reply to %s for conv %s",
+                                platform, conv_id,
+                            )
+
+                # Look up agent name for broadcast
+                agent_name = None
+                async with async_session() as db_name:
+                    from app.models.agent import Agent as AgentModel
+                    from sqlalchemy import select as _sel2
+                    _ar = await db_name.execute(
+                        _sel2(AgentModel.full_name).where(AgentModel.id == agent_id)
+                    )
+                    _row = _ar.scalar_one_or_none()
+                    if _row:
+                        agent_name = _row
+
+                # Broadcast to other agents
+                await manager.broadcast_to_agents({
+                    "type": "new_message",
+                    "conversation_id": conv_id,
+                    "message": {
+                        "id": str(msg.id),
+                        "sender_type": "agent",
+                        "sender_name": agent_name,
+                        "content": content,
+                        "created_at": str(msg.created_at),
+                    },
+                })
+
+    except WebSocketDisconnect:
+        manager.disconnect_agent(agent_id_str)
+    except Exception:
+        logger.exception("Lỗi WebSocket agent %s", agent_id_str)
+        manager.disconnect_agent(agent_id_str)
