@@ -612,9 +612,7 @@ async def zalo_callback(
     app_id = decrypt(ctx.app_id_enc)
     app_secret = decrypt(ctx.app_secret_enc)
     redirect_uri = f"{settings.public_base_url}/api/channels/oauth/zalo/callback/"
-    import logging
-    _log = logging.getLogger(__name__)
-    _log.warning(f"[ZALO DEBUG] app_id={app_id}, secret_len={len(app_secret) if app_secret else 0}, secret_prefix={app_secret[:4] if app_secret and len(app_secret) >= 4 else '???'}, redirect_uri={redirect_uri}")
+    print(f"[ZALO DEBUG] app_id={app_id}, secret_len={len(app_secret) if app_secret else 0}, secret_prefix={app_secret[:4] if app_secret and len(app_secret) >= 4 else '???'}, redirect_uri={redirect_uri}", flush=True)
     token_data = {
         "code": code,
         "app_id": app_id,
@@ -630,7 +628,7 @@ async def zalo_callback(
             "https://oauth.zaloapp.com/v4/oa/access_token",
             data=token_data,
         )
-        _log.warning(f"[ZALO DEBUG] response status={r.status_code}, body={r.text}")
+        print(f"[ZALO DEBUG] response status={r.status_code}, body={r.text}", flush=True)
         r.raise_for_status()
         data = r.json()
     if "access_token" not in data:
