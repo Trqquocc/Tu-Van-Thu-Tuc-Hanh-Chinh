@@ -55,7 +55,15 @@ async def lifespan(app: FastAPI):
         stop_scheduler()
 
 
-app = FastAPI(title="Tư vấn TTHC - Live Chat API", version="1.0.0", lifespan=lifespan)
+APP_VERSION = "1.1.0"
+BUILD_TAG = "260415-0836"
+
+app = FastAPI(title="Tư vấn TTHC - Live Chat API", version=APP_VERSION, lifespan=lifespan)
+
+
+@app.get("/api/version")
+async def get_version():
+    return {"version": APP_VERSION, "build": BUILD_TAG}
 
 app.add_middleware(
     CORSMiddleware,
