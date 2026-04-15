@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.database import async_session
 from app.models.channel_integration import ChannelIntegration
 from app.models.connection import Connection
+from app.services.channels.crypto import decrypt
 from app.services.channels.dedupe import is_duplicate
 from app.services.channels.ingest import ingest_inbound
 from app.services.channels.zalo import zalo_adapter
@@ -21,12 +22,13 @@ async def zalo_event(zalo_app_id: str, request: Request):
     """Receive webhook events for a Zalo OA connection.
 
     Always returns 200 so Zalo keeps sending events.
-    TODO: re-enable signature verification when Zalo MAC formula is confirmed.
+    Verifies signature with HMAC-SHA256(OA_Secret_Key, raw_body).
     """
     if not webhook_limiter.allow(f"zalo:{zalo_app_id}"):
         return {"ok": False, "rate_limited": True}
 
     body = await request.body()
+    headers = dict(request.headers)
 
     # Find connection by app_id
     async with async_session() as db:
@@ -48,6 +50,15 @@ async def zalo_event(zalo_app_id: str, request: Request):
             c = r.scalar_one()
             c.webhook_subscribed = True
             await db.commit()
+
+    # Verify signature using OA Secret Key (meta.oa_secret_enc), fallback to app_secret
+    oa_secret_enc = (conn.meta or {}).get("oa_secret_enc")
+    verify_key = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
+    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
+    if not valid:
+        # Still return 200 but skip processing (don't block Zalo)
+        logger.debug("Zalo webhook signature mismatch for app_id=%s", zalo_app_id)
+        return {"ok": True}
 
     # Deduplicate
     if await is_duplicate("zalo", body):

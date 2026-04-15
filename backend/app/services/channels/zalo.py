@@ -26,22 +26,14 @@ class ZaloAdapter(ChannelAdapter):
     platform = "zalo"
 
     async def verify_webhook(self, headers: dict, body: bytes, app_secret: str | None = None, app_id: str = "") -> bool:
-        """Verify Zalo webhook signature. TODO: confirm correct MAC formula."""
-        sig = headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature")
-        timestamp = headers.get("x-zevent-timestamp") or headers.get("X-ZEvent-Timestamp") or ""
+        """Verify Zalo webhook: HMAC-SHA256(oa_secret_key, raw_body)."""
+        # Zalo sends signature in x-zalo-signature header (NOT x-zevent-signature)
+        sig = headers.get("x-zalo-signature") or headers.get("X-Zalo-Signature")
         if not sig or not app_secret:
             return False
-        raw_body = body.decode("utf-8", "ignore")
-        sig_val = sig.replace("mac=", "") if sig.startswith("mac=") else sig
-        # Try known Zalo MAC formulas
-        for data in [
-            app_id + raw_body + timestamp + app_secret,
-            app_secret + raw_body + timestamp,
-        ]:
-            mac = hashlib.sha256(data.encode()).hexdigest()
-            if hmac.compare_digest(mac, sig_val):
-                return True
-        return False
+        # HMAC-SHA256 with OA Secret Key over raw body bytes
+        mac = hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(mac, sig)
 
     async def parse_event(self, payload: dict) -> list[InboundMessage]:
         evt = payload.get("event_name", "")
