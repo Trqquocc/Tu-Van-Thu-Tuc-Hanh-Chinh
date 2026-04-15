@@ -29,12 +29,20 @@ async def zalo_event(zalo_app_id: str, request: Request):
     body = await request.body()
     headers = dict(request.headers)
 
-    # Zalo webhook setup: accept test ping and mark subscribed.
-    # Some Zalo test pings include a signature, some don't — accept both during setup.
-    has_signature = bool(headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature"))
-    logger.info("Zalo webhook: app_id=%s, has_signature=%s, body_len=%d", zalo_app_id, has_signature, len(body))
-    if not has_signature:
-        logger.info("Zalo webhook test ping (no signature) for app_id=%s", zalo_app_id)
+    # Check if this connection's webhook is already subscribed
+    async with async_session() as db:
+        r0 = await db.execute(
+            select(Connection).where(
+                Connection.platform == "zalo",
+                Connection.app_id == zalo_app_id,
+            )
+        )
+        setup_conn = r0.scalar_one_or_none()
+        is_setup = setup_conn and not setup_conn.webhook_subscribed
+
+    # During initial webhook setup, accept all pings (Zalo sends test POST with signature)
+    if is_setup:
+        logger.info("Zalo webhook setup ping accepted for app_id=%s", zalo_app_id)
         async with async_session() as db:
             r = await db.execute(
                 select(Connection).where(
@@ -43,7 +51,7 @@ async def zalo_event(zalo_app_id: str, request: Request):
                 )
             )
             conn = r.scalar_one_or_none()
-            if conn and not conn.webhook_subscribed:
+            if conn:
                 conn.webhook_subscribed = True
                 await db.commit()
                 logger.info("Zalo Connection %s (%s) webhook marked subscribed", conn.name, zalo_app_id)
