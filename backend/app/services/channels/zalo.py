@@ -26,21 +26,19 @@ class ZaloAdapter(ChannelAdapter):
     platform = "zalo"
 
     async def verify_webhook(self, headers: dict, body: bytes, app_secret: str | None = None, app_id: str = "") -> bool:
-        """Verify Zalo webhook: HMAC-SHA256(secret, timestamp + '.' + raw_body).
-        Header: x-zevent-signature with format 'mac=<hex>'."""
+        """Verify Zalo webhook: SHA256(appId + rawBody + timestamp + OASecretKey).
+        Timestamp extracted from JSON body field, not a header."""
         sig = headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature")
         if not sig or not app_secret:
             return False
         sig_val = sig.replace("mac=", "") if sig.startswith("mac=") else sig
-        timestamp = headers.get("x-zevent-timestamp") or headers.get("X-ZEvent-Timestamp") or ""
-        # Zalo Event API: HMAC-SHA256(secret, timestamp + "." + raw_body)
-        if timestamp:
-            payload = timestamp.encode() + b"." + body
-            mac = hmac.new(app_secret.encode(), payload, hashlib.sha256).hexdigest()
-            if hmac.compare_digest(mac, sig_val):
-                return True
-        # Fallback: try without timestamp (some Zalo versions)
-        mac = hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
+        import json
+        try:
+            timestamp = str(json.loads(body).get("timestamp", ""))
+        except (json.JSONDecodeError, AttributeError):
+            timestamp = ""
+        raw_body = body.decode("utf-8", "ignore")
+        mac = hashlib.sha256((app_id + raw_body + timestamp + app_secret).encode()).hexdigest()
         return hmac.compare_digest(mac, sig_val)
 
     async def parse_event(self, payload: dict) -> list[InboundMessage]:

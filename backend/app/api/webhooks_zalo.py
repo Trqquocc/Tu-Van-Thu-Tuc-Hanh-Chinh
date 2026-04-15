@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.database import async_session
 from app.models.channel_integration import ChannelIntegration
 from app.models.connection import Connection
+from app.services.channels.crypto import decrypt
 from app.services.channels.dedupe import is_duplicate
 from app.services.channels.ingest import ingest_inbound
 from app.services.channels.zalo import zalo_adapter
@@ -28,10 +29,6 @@ async def zalo_event(zalo_app_id: str, request: Request):
 
     body = await request.body()
     headers = dict(request.headers)
-    # Dump full headers + body for signature debugging
-    print(f"[ZALO DUMP] headers={dict((k,v) for k,v in headers.items() if k.startswith('x-'))}", flush=True)
-    print(f"[ZALO DUMP] body={body.decode('utf-8','ignore')}", flush=True)
-    print(f"[ZALO DUMP] body_hex={body[:50].hex()}", flush=True)
 
     # Find connection by app_id
     async with async_session() as db:
@@ -53,6 +50,14 @@ async def zalo_event(zalo_app_id: str, request: Request):
             c = r.scalar_one()
             c.webhook_subscribed = True
             await db.commit()
+
+    # Verify signature: SHA256(appId + rawBody + timestamp + OASecretKey)
+    oa_secret_enc = (conn.meta or {}).get("oa_secret_enc")
+    verify_key = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
+    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
+    if not valid:
+        logger.debug("Zalo webhook signature mismatch for app_id=%s", zalo_app_id)
+        return {"ok": True}
 
     # Deduplicate
     if await is_duplicate("zalo", body):
