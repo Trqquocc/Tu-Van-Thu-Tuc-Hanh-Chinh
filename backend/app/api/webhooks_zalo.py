@@ -57,9 +57,15 @@ async def zalo_event(zalo_app_id: str, request: Request):
     valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
     if not valid:
         import hmac as _hmac, hashlib as _hl
-        sig = headers.get("x-zevent-signature", "")
-        computed = _hmac.new(verify_key.encode(), body, _hl.sha256).hexdigest()
-        print(f"[ZALO VERIFY] FAIL key_pre={verify_key[:6]} sig={sig[:30]} computed={computed[:30]} body_len={len(body)}", flush=True)
+        sig = headers.get("x-zevent-signature", "").replace("mac=", "")
+        ts = headers.get("x-zevent-timestamp", "")
+        # Log all x-zevent headers for debugging
+        zevent_hdrs = {k: v for k, v in headers.items() if "zevent" in k.lower()}
+        # Try with timestamp.body
+        payload_ts = ts.encode() + b"." + body if ts else body
+        computed_ts = _hmac.new(verify_key.encode(), payload_ts, _hl.sha256).hexdigest()
+        computed_raw = _hmac.new(verify_key.encode(), body, _hl.sha256).hexdigest()
+        print(f"[ZALO VERIFY] FAIL headers={zevent_hdrs} sig={sig[:20]} ts='{ts}' comp_ts={computed_ts[:20]} comp_raw={computed_raw[:20]} key={verify_key[:8]}", flush=True)
         return {"ok": True}
 
     # Deduplicate

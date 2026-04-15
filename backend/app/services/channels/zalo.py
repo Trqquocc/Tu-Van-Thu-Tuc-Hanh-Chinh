@@ -26,13 +26,20 @@ class ZaloAdapter(ChannelAdapter):
     platform = "zalo"
 
     async def verify_webhook(self, headers: dict, body: bytes, app_secret: str | None = None, app_id: str = "") -> bool:
-        """Verify Zalo webhook: HMAC-SHA256(oa_secret_key, raw_body).
+        """Verify Zalo webhook: HMAC-SHA256(secret, timestamp + '.' + raw_body).
         Header: x-zevent-signature with format 'mac=<hex>'."""
         sig = headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature")
         if not sig or not app_secret:
             return False
         sig_val = sig.replace("mac=", "") if sig.startswith("mac=") else sig
-        # HMAC-SHA256 with OA Secret Key over raw body bytes
+        timestamp = headers.get("x-zevent-timestamp") or headers.get("X-ZEvent-Timestamp") or ""
+        # Zalo Event API: HMAC-SHA256(secret, timestamp + "." + raw_body)
+        if timestamp:
+            payload = timestamp.encode() + b"." + body
+            mac = hmac.new(app_secret.encode(), payload, hashlib.sha256).hexdigest()
+            if hmac.compare_digest(mac, sig_val):
+                return True
+        # Fallback: try without timestamp (some Zalo versions)
         mac = hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
         return hmac.compare_digest(mac, sig_val)
 
