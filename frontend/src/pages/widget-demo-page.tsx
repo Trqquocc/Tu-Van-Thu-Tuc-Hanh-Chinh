@@ -15,11 +15,12 @@ export default function WidgetDemoPage() {
 
   const [channelName, setChannelName] = useState<string | null>(null);
 
-  // In dev: widget runs on port 5174. In prod: nginx serves at /widget/ path.
-  const widgetBase = window.location.hostname === 'localhost'
-    ? 'http://localhost:5174'
-    : `${window.location.origin}/widget`;
-  const widgetUrl = channelId ? `${widgetBase}?channel_id=${channelId}` : widgetBase;
+  const base = window.location.hostname === 'localhost'
+    ? 'http://localhost:8000'
+    : window.location.origin;
+  const widgetUrl = channelId
+    ? `${base}/demo/widget-test?channel_id=${channelId}`
+    : `${base}/demo/widget-test`;
 
   useEffect(() => {
     if (!channelId) return;

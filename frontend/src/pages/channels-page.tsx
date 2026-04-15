@@ -58,22 +58,18 @@ export default function ChannelsPage() {
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Widget test server (per-channel isolated test page). Override via VITE_WIDGET_TEST_URL.
-  // In production (behind nginx), widget is at /widget/ path on the same origin.
-  const WIDGET_TEST_BASE =
-    (import.meta as any).env?.VITE_WIDGET_TEST_URL ||
-    (window.location.hostname === 'localhost'
-      ? 'http://localhost:5174'
-      : `${window.location.origin}/widget`);
-
+  // Widget test page served by backend at /demo/widget-test
   const buildTestUrl = useCallback(
     (extra?: Record<string, string>) => {
       const params = new URLSearchParams();
       if (selectedChannelId) params.set('channel_id', selectedChannelId);
       if (extra) Object.entries(extra).forEach(([k, v]) => params.set(k, v));
-      return `${WIDGET_TEST_BASE}/?${params.toString()}`;
+      const base = window.location.hostname === 'localhost'
+        ? 'http://localhost:8000'
+        : window.location.origin;
+      return `${base}/demo/widget-test?${params.toString()}`;
     },
-    [selectedChannelId, WIDGET_TEST_BASE],
+    [selectedChannelId],
   );
 
   useEffect(() => { loadChannels(); }, []);

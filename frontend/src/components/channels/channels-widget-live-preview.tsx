@@ -14,16 +14,12 @@ export default function ChannelsWidgetLivePreview({ channelId }: Props) {
   // Increment key to force iframe reload (reset chat session)
   const [reloadKey, setReloadKey] = useState(0);
 
-  const widgetBase =
-    (import.meta as any).env?.VITE_WIDGET_TEST_URL ||
-    (window.location.hostname === 'localhost'
-      ? 'http://localhost:5174'
-      : `${window.location.origin}/widget`);
-
-  const widgetUrl = useMemo(
-    () => `${widgetBase}/?channel_id=${channelId}&_k=${reloadKey}`,
-    [widgetBase, channelId, reloadKey],
-  );
+  const widgetUrl = useMemo(() => {
+    const base = window.location.hostname === 'localhost'
+      ? 'http://localhost:8000'
+      : window.location.origin;
+    return `${base}/demo/widget-test?channel_id=${channelId}&_k=${reloadKey}`;
+  }, [channelId, reloadKey]);
 
   return (
     <div className="flex flex-col h-full">

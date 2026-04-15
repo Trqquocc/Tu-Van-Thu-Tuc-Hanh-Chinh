@@ -116,3 +116,26 @@ async def demo_page(request: Request):
   <script src="/widget/tthc-chat.js" data-server="{base_url}"></script>
 </body>
 </html>"""
+
+
+@router.get("/demo/widget-test", response_class=HTMLResponse)
+async def widget_test_page(request: Request, channel_id: str | None = None):
+    """Minimal page for iframe preview in the channels settings."""
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", "localhost:8000"))
+    base_url = f"{scheme}://{host}"
+
+    channel_attr = f' data-channel-id="{channel_id}"' if channel_id else ""
+
+    return f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Widget Test</title>
+  <style>* {{ margin:0; padding:0; box-sizing:border-box; }} body {{ background:#f8fafc; min-height:100vh; }}</style>
+</head>
+<body>
+  <script src="/widget/tthc-chat.js" data-server="{base_url}"{channel_attr}></script>
+</body>
+</html>"""
