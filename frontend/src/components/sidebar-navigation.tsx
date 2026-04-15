@@ -99,7 +99,7 @@ export default function SidebarNavigation() {
             <div className="text-white text-xs font-bold leading-tight tracking-tight">
               Tư vấn TTHC
             </div>
-            <div className="text-white/35 text-[10px]">TP. Đà Nẵng · v2.9.0</div>
+            <div className="text-white/35 text-[10px]">TP. Đà Nẵng · v3.0.0</div>
           </div>
         </div>
       </div>

@@ -146,11 +146,19 @@ export default function InboxConversationList({ conversations, selectedId, onSel
                 ].join(' ')}
               >
                 {/* Avatar */}
-                <div
-                  className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-white text-[10px] font-bold ${avatarColor}`}
-                >
-                  {getInitials(visitorLabel)}
-                </div>
+                {conv.visitor_avatar ? (
+                  <img
+                    src={conv.visitor_avatar}
+                    alt={visitorLabel}
+                    className="w-8 h-8 rounded-full flex-shrink-0 object-cover"
+                  />
+                ) : (
+                  <div
+                    className={`w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-white text-[10px] font-bold ${avatarColor}`}
+                  >
+                    {getInitials(visitorLabel)}
+                  </div>
+                )}
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">

@@ -88,6 +88,7 @@ async def _find_integration_by_page_and_connection(
 async def _process_entries(entries: list, integrations: dict, body: bytes) -> dict:
     """Dedupe + ingest entries using resolved integrations map. Returns response dict."""
     if await is_duplicate("facebook", body):
+        logger.info("FB webhook dedupe: skipping duplicate payload")
         return {"ok": True, "dedup": True}
     for entry in entries:
         pid = str(entry.get("id") or "")

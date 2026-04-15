@@ -24,30 +24,6 @@ async def seed():
             db.add(admin)
             print("Đã tạo tài khoản admin: admin@tthc.vn / admin123")
 
-        # Create agent1
-        result = await db.execute(select(Agent).where(Agent.email == "agent1@danang.gov.vn"))
-        if not result.scalar_one_or_none():
-            agent1 = Agent(
-                email="agent1@danang.gov.vn",
-                password_hash=hash_password("agent123"),
-                full_name="Trần Thị Bình",
-                role="agent",
-            )
-            db.add(agent1)
-            print("Đã tạo tài khoản agent: agent1@danang.gov.vn / agent123")
-
-        # Create agent2
-        result = await db.execute(select(Agent).where(Agent.email == "agent2@danang.gov.vn"))
-        if not result.scalar_one_or_none():
-            agent2 = Agent(
-                email="agent2@danang.gov.vn",
-                password_hash=hash_password("agent123"),
-                full_name="Lê Hoàng Cường",
-                role="agent",
-            )
-            db.add(agent2)
-            print("Đã tạo tài khoản agent: agent2@danang.gov.vn / agent123")
-
         # Create default widget config
         result = await db.execute(select(WidgetConfig).limit(1))
         if not result.scalar_one_or_none():

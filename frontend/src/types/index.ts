@@ -18,6 +18,7 @@ export interface Conversation {
   updated_at: string;
   closed_at: string | null;
   visitor_name: string | null;
+  visitor_avatar: string | null;
   last_message: string | null;
   unread_count: number;
   topic: string | null;

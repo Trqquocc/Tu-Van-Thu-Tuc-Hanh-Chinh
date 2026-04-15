@@ -62,6 +62,10 @@ async def save_message(
         sender_id=sender_id,
     )
     db.add(msg)
+    # Touch conversation.updated_at so the list sorts correctly
+    conv = await db.get(Conversation, conversation_id)
+    if conv:
+        conv.updated_at = func.now()
     await db.commit()
     await db.refresh(msg)
     return msg
@@ -114,6 +118,7 @@ async def list_conversations(
             "updated_at": conv.updated_at,
             "closed_at": conv.closed_at,
             "visitor_name": conv.visitor.name or f"Khách #{str(conv.visitor.session_id)[:8]}",
+            "visitor_avatar": conv.visitor.avatar_url,
             "last_message": last_msg.content[:100] if last_msg else None,
             "unread_count": 0,
             "visitor_labels": conv.visitor.labels or [],
