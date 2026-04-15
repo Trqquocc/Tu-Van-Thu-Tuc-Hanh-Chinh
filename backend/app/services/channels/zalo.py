@@ -31,28 +31,31 @@ class ZaloAdapter(ChannelAdapter):
         if not sig or not app_secret:
             return False
         raw_body = body.decode("utf-8", "ignore")
-        # Try multiple formulas to find which one Zalo actually uses
-        formulas = {
-            "appId+body+ts+secret": app_id + raw_body + timestamp + app_secret,
-            "secret+body+ts": app_secret + raw_body + timestamp,
-            "body+ts+secret": raw_body + timestamp + app_secret,
-            "appId+body+secret": app_id + raw_body + app_secret,
-        }
-        for name, data in formulas.items():
-            mac = hashlib.sha256(data.encode()).hexdigest()
-            if hmac.compare_digest(f"mac={mac}", sig) or hmac.compare_digest(mac, sig):
-                print(f"[ZALO SIG] MATCH with formula: {name}", flush=True)
-                return True
-        # Also try HMAC-SHA256
-        for name, key, msg in [
-            ("hmac(secret,body)", app_secret, raw_body),
-            ("hmac(secret,body+ts)", app_secret, raw_body + timestamp),
+        sig_val = sig.replace("mac=", "") if sig.startswith("mac=") else sig
+        # Try all possible formulas with SHA256 and HMAC-SHA256
+        attempts = {}
+        for name, data in [
+            ("appId+body+ts+secret", app_id + raw_body + timestamp + app_secret),
+            ("secret+body+ts", app_secret + raw_body + timestamp),
+            ("appId+body+secret", app_id + raw_body + app_secret),
+            ("secret+body", app_secret + raw_body),
+            ("body+secret", raw_body + app_secret),
         ]:
-            mac = hmac.new(key.encode(), msg.encode(), hashlib.sha256).hexdigest()
-            if hmac.compare_digest(f"mac={mac}", sig) or hmac.compare_digest(mac, sig):
-                print(f"[ZALO SIG] MATCH with formula: {name}", flush=True)
+            attempts[f"sha256({name})"] = hashlib.sha256(data.encode()).hexdigest()
+        # HMAC variants
+        for name, key, msg in [
+            ("hmac(secret,body)", app_secret.encode(), body),
+            ("hmac(secret,bodyStr)", app_secret.encode(), raw_body.encode()),
+            ("hmac(appId,body)", app_id.encode(), body),
+        ]:
+            attempts[name] = hmac.new(key, msg, hashlib.sha256).hexdigest()
+        for name, mac in attempts.items():
+            if hmac.compare_digest(mac, sig_val):
+                print(f"[ZALO SIG] MATCH: {name}", flush=True)
                 return True
-        print(f"[ZALO SIG] NO MATCH. sig={sig}, ts={timestamp}, secret_prefix={app_secret[:4]}, body_len={len(raw_body)}", flush=True)
+        print(f"[ZALO SIG] NO MATCH. expected={sig_val[:16]}..., secret_pre={app_secret[:6]}, body_first100={raw_body[:100]}", flush=True)
+        for name, mac in attempts.items():
+            print(f"  {name} = {mac[:16]}...", flush=True)
         return False
 
     async def parse_event(self, payload: dict) -> list[InboundMessage]:
