@@ -56,8 +56,10 @@ async def zalo_event(zalo_app_id: str, request: Request):
     verify_key = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
     valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
     if not valid:
-        # Still return 200 but skip processing (don't block Zalo)
-        logger.debug("Zalo webhook signature mismatch for app_id=%s", zalo_app_id)
+        import hmac as _hmac, hashlib as _hl
+        sig = headers.get("x-zevent-signature", "")
+        computed = _hmac.new(verify_key.encode(), body, _hl.sha256).hexdigest()
+        print(f"[ZALO VERIFY] FAIL key_pre={verify_key[:6]} sig={sig[:30]} computed={computed[:30]} body_len={len(body)}", flush=True)
         return {"ok": True}
 
     # Deduplicate
