@@ -51,25 +51,35 @@ async def zalo_event(zalo_app_id: str, request: Request):
             c.webhook_subscribed = True
             await db.commit()
 
-    # Verify signature using OA Secret Key
-    # TEMP: hardcode to rule out encrypt/decrypt issues
+    # Try both OA Secret Key AND App Secret
+    import hmac as _hmac, hashlib as _hl
+    sig = headers.get("x-zevent-signature", "").replace("mac=", "")
     oa_secret_enc = (conn.meta or {}).get("oa_secret_enc")
-    verify_key_db = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
-    verify_key_hard = "YyGg8y7mDTHr48SNbypN"
-    print(f"[ZALO KEY] db_key='{verify_key_db}' hard_key='{verify_key_hard}' match={verify_key_db == verify_key_hard}", flush=True)
-    verify_key = verify_key_hard  # use hardcoded for now
-    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
-    if not valid:
-        import hmac as _hmac, hashlib as _hl
-        sig = headers.get("x-zevent-signature", "").replace("mac=", "")
-        ts = headers.get("x-zevent-timestamp", "")
-        # Log all x-zevent headers for debugging
-        zevent_hdrs = {k: v for k, v in headers.items() if "zevent" in k.lower()}
-        # Try with timestamp.body
-        payload_ts = ts.encode() + b"." + body if ts else body
-        computed_ts = _hmac.new(verify_key.encode(), payload_ts, _hl.sha256).hexdigest()
-        computed_raw = _hmac.new(verify_key.encode(), body, _hl.sha256).hexdigest()
-        print(f"[ZALO VERIFY] FAIL headers={zevent_hdrs} sig={sig[:20]} ts='{ts}' comp_ts={computed_ts[:20]} comp_raw={computed_raw[:20]} key={verify_key[:8]}", flush=True)
+    oa_key = decrypt(oa_secret_enc) if oa_secret_enc else None
+    app_key = decrypt(conn.app_secret_enc)
+    keys_to_try = {}
+    if oa_key:
+        keys_to_try["oa_secret"] = oa_key
+    if app_key:
+        keys_to_try["app_secret"] = app_key
+    found = False
+    for name, key in keys_to_try.items():
+        mac = _hmac.new(key.encode(), body, _hl.sha256).hexdigest()
+        match = _hmac.compare_digest(mac, sig)
+        print(f"[ZALO TRY] {name}({key[:6]}): mac={mac[:20]} sig={sig[:20]} match={match}", flush=True)
+        if match:
+            found = True
+            break
+    if not found:
+        # Also try body as hex string in case
+        body_hex = body.hex()
+        for name, key in keys_to_try.items():
+            mac = _hmac.new(key.encode(), body_hex.encode(), _hl.sha256).hexdigest()
+            if _hmac.compare_digest(mac, sig):
+                print(f"[ZALO TRY] {name}_hex MATCH!", flush=True)
+                found = True
+                break
+    if not found:
         return {"ok": True}
 
     # Deduplicate
