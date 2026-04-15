@@ -51,10 +51,6 @@ async def zalo_event(zalo_app_id: str, request: Request):
             c.webhook_subscribed = True
             await db.commit()
 
-    # Debug: print all headers containing "zalo" or "signature" or "mac"
-    sig_headers = {k: v for k, v in headers.items() if any(x in k.lower() for x in ["zalo", "sign", "mac", "event", "zevent"])}
-    print(f"[ZALO HDR] {sig_headers}", flush=True)
-
     # Verify signature using OA Secret Key (meta.oa_secret_enc), fallback to app_secret
     oa_secret_enc = (conn.meta or {}).get("oa_secret_enc")
     verify_key = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
