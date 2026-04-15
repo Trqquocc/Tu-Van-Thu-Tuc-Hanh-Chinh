@@ -90,7 +90,7 @@ export default function ConnectionWebhookSection({ connection, onTokenRegenerate
 
           <div className="pt-1">
             <a
-              href="https://developers.zalo.me/app"
+              href={`https://developers.zalo.me/app/${connection.app_id}/webhook`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"

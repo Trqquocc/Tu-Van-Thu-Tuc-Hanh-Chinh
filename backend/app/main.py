@@ -55,8 +55,8 @@ async def lifespan(app: FastAPI):
         stop_scheduler()
 
 
-APP_VERSION = "1.5.0"
-BUILD_TAG = "260415-0945"
+APP_VERSION = "1.6.0"
+BUILD_TAG = "260415-0950"
 
 app = FastAPI(title="Tư vấn TTHC - Live Chat API", version=APP_VERSION, lifespan=lifespan)
 

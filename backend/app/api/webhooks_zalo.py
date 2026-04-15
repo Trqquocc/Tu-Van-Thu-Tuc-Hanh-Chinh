@@ -29,9 +29,10 @@ async def zalo_event(zalo_app_id: str, request: Request):
     body = await request.body()
     headers = dict(request.headers)
 
-    # Zalo sends a test POST with no signature when setting up webhook — always accept.
-    # Also mark Connection.webhook_subscribed = True on first successful ping.
+    # Zalo webhook setup: accept test ping and mark subscribed.
+    # Some Zalo test pings include a signature, some don't — accept both during setup.
     has_signature = bool(headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature"))
+    logger.info("Zalo webhook: app_id=%s, has_signature=%s, body_len=%d", zalo_app_id, has_signature, len(body))
     if not has_signature:
         logger.info("Zalo webhook test ping (no signature) for app_id=%s", zalo_app_id)
         async with async_session() as db:
@@ -90,6 +91,7 @@ async def zalo_event(zalo_app_id: str, request: Request):
 
     valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret)
     if not valid:
+        logger.warning("Zalo webhook signature FAILED for app_id=%s, sig=%s", zalo_app_id, headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature"))
         raise HTTPException(403, "Invalid signature")
 
     if await is_duplicate("zalo", body):
