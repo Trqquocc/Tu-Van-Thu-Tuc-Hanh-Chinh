@@ -27,6 +27,11 @@ async def zalo_event(zalo_app_id: str, request: Request):
         return {"ok": False, "rate_limited": True}
 
     body = await request.body()
+    headers = dict(request.headers)
+    # Dump full headers + body for signature debugging
+    print(f"[ZALO DUMP] headers={dict((k,v) for k,v in headers.items() if k.startswith('x-'))}", flush=True)
+    print(f"[ZALO DUMP] body={body.decode('utf-8','ignore')}", flush=True)
+    print(f"[ZALO DUMP] body_hex={body[:50].hex()}", flush=True)
 
     # Find connection by app_id
     async with async_session() as db:
