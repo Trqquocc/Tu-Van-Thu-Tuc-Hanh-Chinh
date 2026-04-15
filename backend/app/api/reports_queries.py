@@ -51,10 +51,10 @@ async def query_customer_distribution(db: AsyncSession) -> dict:
         LIMIT 20
     """)
     channel_sql = text("""
-        SELECT COALESCE(w.name, 'Website') AS name, COUNT(c.id) AS value
+        SELECT COALESCE(w.channel_name, 'Website') AS name, COUNT(c.id) AS value
         FROM conversations c
         LEFT JOIN widget_configs w ON w.id = c.channel_id
-        GROUP BY w.name
+        GROUP BY w.channel_name
         ORDER BY value DESC
     """)
     cr = await db.execute(country_sql)
