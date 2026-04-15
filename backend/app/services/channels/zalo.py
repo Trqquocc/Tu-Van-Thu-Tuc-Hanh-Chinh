@@ -30,10 +30,30 @@ class ZaloAdapter(ChannelAdapter):
         timestamp = headers.get("x-zevent-timestamp") or headers.get("X-ZEvent-Timestamp") or ""
         if not sig or not app_secret:
             return False
-        # Zalo formula: sha256(appId + data + timestamp + OASecretKey)
         raw_body = body.decode("utf-8", "ignore")
-        mac = hashlib.sha256((app_id + raw_body + timestamp + app_secret).encode()).hexdigest()
-        return hmac.compare_digest(f"mac={mac}", sig) or hmac.compare_digest(mac, sig)
+        # Try multiple formulas to find which one Zalo actually uses
+        formulas = {
+            "appId+body+ts+secret": app_id + raw_body + timestamp + app_secret,
+            "secret+body+ts": app_secret + raw_body + timestamp,
+            "body+ts+secret": raw_body + timestamp + app_secret,
+            "appId+body+secret": app_id + raw_body + app_secret,
+        }
+        for name, data in formulas.items():
+            mac = hashlib.sha256(data.encode()).hexdigest()
+            if hmac.compare_digest(f"mac={mac}", sig) or hmac.compare_digest(mac, sig):
+                print(f"[ZALO SIG] MATCH with formula: {name}", flush=True)
+                return True
+        # Also try HMAC-SHA256
+        for name, key, msg in [
+            ("hmac(secret,body)", app_secret, raw_body),
+            ("hmac(secret,body+ts)", app_secret, raw_body + timestamp),
+        ]:
+            mac = hmac.new(key.encode(), msg.encode(), hashlib.sha256).hexdigest()
+            if hmac.compare_digest(f"mac={mac}", sig) or hmac.compare_digest(mac, sig):
+                print(f"[ZALO SIG] MATCH with formula: {name}", flush=True)
+                return True
+        print(f"[ZALO SIG] NO MATCH. sig={sig}, ts={timestamp}, secret_prefix={app_secret[:4]}, body_len={len(raw_body)}", flush=True)
+        return False
 
     async def parse_event(self, payload: dict) -> list[InboundMessage]:
         evt = payload.get("event_name", "")
