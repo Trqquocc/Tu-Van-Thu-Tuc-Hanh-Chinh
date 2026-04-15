@@ -55,11 +55,9 @@ async def zalo_event(zalo_app_id: str, request: Request):
             await db.commit()
             logger.info("Zalo webhook subscribed for %s (%s)", c.name, zalo_app_id)
 
-    # Verify signature — log but still process for now until MAC formula is confirmed
-    app_secret = decrypt(conn.app_secret_enc)
-    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret, app_id=zalo_app_id)
-    body_preview = body[:200].decode("utf-8", "ignore")
-    print(f"[ZALO WH] app_id={zalo_app_id} valid={valid} body={body_preview}", flush=True)
+    # TODO: fix signature verification formula, temporarily skip
+    # app_secret = decrypt(conn.app_secret_enc)
+    # valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret, app_id=zalo_app_id)
 
     # Deduplicate
     if await is_duplicate("zalo", body):
