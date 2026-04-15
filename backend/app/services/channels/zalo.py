@@ -25,13 +25,14 @@ OPENAPI = "https://openapi.zalo.me/v3.0/oa"
 class ZaloAdapter(ChannelAdapter):
     platform = "zalo"
 
-    async def verify_webhook(self, headers: dict, body: bytes, app_secret: str | None = None) -> bool:
+    async def verify_webhook(self, headers: dict, body: bytes, app_secret: str | None = None, app_id: str = "") -> bool:
         sig = headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature")
         timestamp = headers.get("x-zevent-timestamp") or headers.get("X-ZEvent-Timestamp") or ""
         if not sig or not app_secret:
             return False
-        # Zalo: sha256(app_secret + raw_body + timestamp)
-        mac = hashlib.sha256((app_secret + body.decode("utf-8", "ignore") + timestamp).encode()).hexdigest()
+        # Zalo formula: sha256(appId + data + timestamp + OASecretKey)
+        raw_body = body.decode("utf-8", "ignore")
+        mac = hashlib.sha256((app_id + raw_body + timestamp + app_secret).encode()).hexdigest()
         return hmac.compare_digest(f"mac={mac}", sig) or hmac.compare_digest(mac, sig)
 
     async def parse_event(self, payload: dict) -> list[InboundMessage]:

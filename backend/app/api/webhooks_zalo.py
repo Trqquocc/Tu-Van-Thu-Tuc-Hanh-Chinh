@@ -76,7 +76,7 @@ async def zalo_event(zalo_app_id: str, request: Request):
                 logger.warning("Zalo webhook: no connection/integration for app_id=%s", zalo_app_id)
                 return {"ok": True, "no_integration": True}
             app_secret = decrypt(integration.app_secret_enc)
-            valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret)
+            valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret, app_id=zalo_app_id)
             if not valid:
                 raise HTTPException(403, "Invalid signature")
             if await is_duplicate("zalo", body):
@@ -89,7 +89,7 @@ async def zalo_event(zalo_app_id: str, request: Request):
 
         app_secret = decrypt(conn.app_secret_enc)
 
-    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret)
+    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret, app_id=zalo_app_id)
     if not valid:
         logger.warning("Zalo webhook signature FAILED for app_id=%s, sig=%s", zalo_app_id, headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature"))
         raise HTTPException(403, "Invalid signature")
