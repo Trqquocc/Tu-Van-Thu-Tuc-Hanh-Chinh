@@ -26,36 +26,21 @@ class ZaloAdapter(ChannelAdapter):
     platform = "zalo"
 
     async def verify_webhook(self, headers: dict, body: bytes, app_secret: str | None = None, app_id: str = "") -> bool:
+        """Verify Zalo webhook signature. TODO: confirm correct MAC formula."""
         sig = headers.get("x-zevent-signature") or headers.get("X-ZEvent-Signature")
         timestamp = headers.get("x-zevent-timestamp") or headers.get("X-ZEvent-Timestamp") or ""
         if not sig or not app_secret:
             return False
         raw_body = body.decode("utf-8", "ignore")
         sig_val = sig.replace("mac=", "") if sig.startswith("mac=") else sig
-        # Try all possible formulas with SHA256 and HMAC-SHA256
-        attempts = {}
-        for name, data in [
-            ("appId+body+ts+secret", app_id + raw_body + timestamp + app_secret),
-            ("secret+body+ts", app_secret + raw_body + timestamp),
-            ("appId+body+secret", app_id + raw_body + app_secret),
-            ("secret+body", app_secret + raw_body),
-            ("body+secret", raw_body + app_secret),
+        # Try known Zalo MAC formulas
+        for data in [
+            app_id + raw_body + timestamp + app_secret,
+            app_secret + raw_body + timestamp,
         ]:
-            attempts[f"sha256({name})"] = hashlib.sha256(data.encode()).hexdigest()
-        # HMAC variants
-        for name, key, msg in [
-            ("hmac(secret,body)", app_secret.encode(), body),
-            ("hmac(secret,bodyStr)", app_secret.encode(), raw_body.encode()),
-            ("hmac(appId,body)", app_id.encode(), body),
-        ]:
-            attempts[name] = hmac.new(key, msg, hashlib.sha256).hexdigest()
-        for name, mac in attempts.items():
+            mac = hashlib.sha256(data.encode()).hexdigest()
             if hmac.compare_digest(mac, sig_val):
-                print(f"[ZALO SIG] MATCH: {name}", flush=True)
                 return True
-        print(f"[ZALO SIG] NO MATCH. expected={sig_val[:16]}..., secret_pre={app_secret[:6]}, body_first100={raw_body[:100]}", flush=True)
-        for name, mac in attempts.items():
-            print(f"  {name} = {mac[:16]}...", flush=True)
         return False
 
     async def parse_event(self, payload: dict) -> list[InboundMessage]:
