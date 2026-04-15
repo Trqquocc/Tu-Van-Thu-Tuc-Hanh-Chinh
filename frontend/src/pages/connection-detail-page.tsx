@@ -650,6 +650,7 @@ export default function ConnectionDetailPage() {
           onTokenRegenerated={(token) =>
             setConnection((prev) => (prev ? { ...prev, verify_token: token } : prev))
           }
+          onConnectionUpdated={(updated) => setConnection(updated)}
         />
 
         <div className="space-y-3">

@@ -12,6 +12,7 @@ export interface Connection {
   name: string;
   app_id: string;
   app_secret_set: boolean;
+  oa_secret_set: boolean;
   verify_token: string | null;
   webhook_url?: string;
   webhook_subscribed: boolean;
@@ -33,6 +34,7 @@ export interface UpdateConnectionPayload {
   name?: string;
   app_secret?: string;
   status?: 'active' | 'disabled';
+  oa_secret_key?: string;
 }
 
 export interface ConnectionStats {

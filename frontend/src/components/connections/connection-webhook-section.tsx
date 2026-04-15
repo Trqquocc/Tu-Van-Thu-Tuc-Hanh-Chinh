@@ -5,12 +5,13 @@
  * - Zalo: webhook URL (copy), OA Secret Key instruction, webhook_subscribed badge.
  */
 import { useState } from 'react';
-import { Copy, Check, RefreshCw, ExternalLink, Eye, EyeOff } from 'lucide-react';
-import { regenerateVerifyToken, type Connection } from '../../api/connections-api';
+import { Copy, Check, RefreshCw, ExternalLink, Eye, EyeOff, Save } from 'lucide-react';
+import { regenerateVerifyToken, updateConnection, type Connection } from '../../api/connections-api';
 
 interface Props {
   connection: Connection;
   onTokenRegenerated: (token: string) => void;
+  onConnectionUpdated?: (conn: Connection) => void;
 }
 
 function CopyField({ label, value, masked }: { label: string; value: string; masked?: boolean }) {
@@ -47,9 +48,29 @@ function CopyField({ label, value, masked }: { label: string; value: string; mas
   );
 }
 
-export default function ConnectionWebhookSection({ connection, onTokenRegenerated }: Props) {
+export default function ConnectionWebhookSection({ connection, onTokenRegenerated, onConnectionUpdated }: Props) {
   const [regenerating, setRegenerating] = useState(false);
   const [regenError, setRegenError] = useState<string | null>(null);
+  const [oaSecret, setOaSecret] = useState('');
+  const [savingOa, setSavingOa] = useState(false);
+  const [oaSaveMsg, setOaSaveMsg] = useState<string | null>(null);
+
+  async function handleSaveOaSecret() {
+    if (!oaSecret.trim()) return;
+    setSavingOa(true);
+    setOaSaveMsg(null);
+    try {
+      const updated = await updateConnection(connection.id, { oa_secret_key: oaSecret.trim() });
+      setOaSaveMsg('Đã lưu OA Secret Key');
+      setOaSecret('');
+      onConnectionUpdated?.(updated);
+      setTimeout(() => setOaSaveMsg(null), 3000);
+    } catch (e: any) {
+      setOaSaveMsg(e?.response?.data?.detail || 'Lưu thất bại');
+    } finally {
+      setSavingOa(false);
+    }
+  }
 
   async function handleRegenerate() {
     if (!window.confirm('Tạo lại Verify Token? Webhook hiện tại sẽ không xác thực được cho đến khi bạn cập nhật giá trị mới trong Facebook App Dashboard.')) return;
@@ -99,14 +120,49 @@ export default function ConnectionWebhookSection({ connection, onTokenRegenerate
             </a>
           </div>
 
+          {/* OA Secret Key input */}
+          <div className="pt-2 space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-28 shrink-0">OA Secret Key</span>
+              {connection.oa_secret_set ? (
+                <span className="text-xs text-emerald-600 font-medium">Đã cấu hình</span>
+              ) : (
+                <span className="text-xs text-amber-600 font-medium">Chưa cấu hình</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value={oaSecret}
+                onChange={(e) => setOaSecret(e.target.value)}
+                placeholder="Dán OA Secret Key từ Zalo Developer Console"
+                className="flex-1 text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-400"
+              />
+              <button
+                onClick={handleSaveOaSecret}
+                disabled={savingOa || !oaSecret.trim()}
+                className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                <Save size={12} />
+                Lưu
+              </button>
+            </div>
+            {oaSaveMsg && (
+              <p className={`text-xs ${oaSaveMsg.includes('thất bại') ? 'text-red-600' : 'text-emerald-600'}`}>
+                {oaSaveMsg}
+              </p>
+            )}
+          </div>
+
           <div className="bg-sky-50 border border-sky-100 rounded-lg px-3 py-2 text-xs text-sky-700 space-y-1">
             <p>
-              Dán <strong>Webhook URL</strong> ở trên vào mục{' '}
-              <strong>Webhook</strong> trong Zalo App Dashboard.
+              1. Dán <strong>Webhook URL</strong> vào mục Webhook trong Zalo App Dashboard.
             </p>
             <p>
-              Zalo xác thực webhook bằng <strong>OA Secret Key</strong> (signature), không dùng
-              GET verify token như Facebook.
+              2. Copy <strong>OA Secret Key</strong> từ trang Webhook trên Zalo Developer Console và dán vào ô trên.
+            </p>
+            <p>
+              OA Secret Key dùng để xác thực tin nhắn webhook (khác với App Secret dùng cho OAuth).
             </p>
           </div>
         </>

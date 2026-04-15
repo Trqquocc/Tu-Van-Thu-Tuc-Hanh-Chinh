@@ -51,6 +51,7 @@ class ConnectionUpdate(BaseModel):
     name: str | None = None
     app_secret: str | None = None
     status: str | None = None
+    oa_secret_key: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -74,6 +75,7 @@ def _serialize(conn: Connection, channel_count: int = 0) -> dict:
         "name": conn.name,
         "app_id": conn.app_id,
         "app_secret_set": bool(conn.app_secret_enc),
+        "oa_secret_set": bool((conn.meta or {}).get("oa_secret_enc")),
         "verify_token": conn.verify_token,
         "webhook_url": webhook_url,
         "status": conn.status,
@@ -224,6 +226,11 @@ async def update_connection(
             raise HTTPException(400, "status must be 'active' or 'disabled'")
         conn.status = body.status
         changes["status"] = conn.status
+    if body.oa_secret_key is not None and body.oa_secret_key != "":
+        meta = dict(conn.meta or {})
+        meta["oa_secret_enc"] = encrypt(body.oa_secret_key)
+        conn.meta = meta
+        changes["oa_secret_updated"] = True
 
     await audit(
         db, agent, "connection.update",

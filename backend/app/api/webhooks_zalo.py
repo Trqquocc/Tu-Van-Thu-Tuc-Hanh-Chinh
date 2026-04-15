@@ -55,9 +55,13 @@ async def zalo_event(zalo_app_id: str, request: Request):
             await db.commit()
             logger.info("Zalo webhook subscribed for %s (%s)", c.name, zalo_app_id)
 
-    # TODO: fix signature verification formula, temporarily skip
-    # app_secret = decrypt(conn.app_secret_enc)
-    # valid = await zalo_adapter.verify_webhook(headers, body, app_secret=app_secret, app_id=zalo_app_id)
+    # Verify signature using OA Secret Key (stored in meta), fall back to app_secret
+    oa_secret_enc = (conn.meta or {}).get("oa_secret_enc")
+    verify_key = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
+    valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
+    if not valid:
+        logger.warning("Zalo webhook signature mismatch for app_id=%s", zalo_app_id)
+        return {"ok": True}
 
     # Deduplicate
     if await is_duplicate("zalo", body):
