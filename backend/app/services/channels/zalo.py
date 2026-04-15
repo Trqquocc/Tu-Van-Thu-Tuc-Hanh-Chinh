@@ -95,7 +95,7 @@ class ZaloAdapter(ChannelAdapter):
         async with httpx.AsyncClient(timeout=10) as cli:
             r = await cli.post(
                 OAUTH,
-                headers={"secret_key": app_secret, "Content-Type": "application/x-www-form-urlencoded"},
+                headers={"secret_key": app_secret},
                 data={"refresh_token": refresh, "app_id": app_id, "grant_type": "refresh_token"},
             )
             r.raise_for_status()

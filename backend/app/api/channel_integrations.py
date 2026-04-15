@@ -618,7 +618,6 @@ async def zalo_callback(
         "app_id": app_id,
         "redirect_uri": redirect_uri,
         "grant_type": "authorization_code",
-        "secret_key": app_secret,
     }
     # PKCE: include code_verifier if available (Zalo OA v4)
     if ctx.code_verifier:
@@ -626,6 +625,7 @@ async def zalo_callback(
     async with httpx.AsyncClient(timeout=15) as cli:
         r = await cli.post(
             "https://oauth.zaloapp.com/v4/oa/access_token",
+            headers={"secret_key": app_secret},
             data=token_data,
         )
         print(f"[ZALO DEBUG] response status={r.status_code}, body={r.text}", flush=True)
