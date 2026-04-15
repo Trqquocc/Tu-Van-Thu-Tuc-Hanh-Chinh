@@ -51,9 +51,13 @@ async def zalo_event(zalo_app_id: str, request: Request):
             c.webhook_subscribed = True
             await db.commit()
 
-    # Verify signature using OA Secret Key (meta.oa_secret_enc), fallback to app_secret
+    # Verify signature using OA Secret Key
+    # TEMP: hardcode to rule out encrypt/decrypt issues
     oa_secret_enc = (conn.meta or {}).get("oa_secret_enc")
-    verify_key = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
+    verify_key_db = decrypt(oa_secret_enc) if oa_secret_enc else decrypt(conn.app_secret_enc)
+    verify_key_hard = "YyGg8y7mDTHr48SNbypN"
+    print(f"[ZALO KEY] db_key='{verify_key_db}' hard_key='{verify_key_hard}' match={verify_key_db == verify_key_hard}", flush=True)
+    verify_key = verify_key_hard  # use hardcoded for now
     valid = await zalo_adapter.verify_webhook(headers, body, app_secret=verify_key, app_id=zalo_app_id)
     if not valid:
         import hmac as _hmac, hashlib as _hl
