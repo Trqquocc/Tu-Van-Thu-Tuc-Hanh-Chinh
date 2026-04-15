@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat Widget</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #f8fafc; min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <script>
+    // Pass query params as data attributes to the widget script
+    var params = new URLSearchParams(window.location.search);
+    var script = document.createElement('script');
+    script.src = '/tthc-chat.js';
+    script.dataset.server = window.location.origin;
+    if (params.get('channel_id')) script.dataset.channelId = params.get('channel_id');
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
