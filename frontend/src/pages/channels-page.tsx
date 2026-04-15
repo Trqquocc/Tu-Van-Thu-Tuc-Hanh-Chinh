@@ -59,8 +59,12 @@ export default function ChannelsPage() {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Widget test server (per-channel isolated test page). Override via VITE_WIDGET_TEST_URL.
+  // In production (behind nginx), widget is at /widget/ path on the same origin.
   const WIDGET_TEST_BASE =
-    (import.meta as any).env?.VITE_WIDGET_TEST_URL || 'http://localhost:5174';
+    (import.meta as any).env?.VITE_WIDGET_TEST_URL ||
+    (window.location.hostname === 'localhost'
+      ? 'http://localhost:5174'
+      : `${window.location.origin}/widget`);
 
   const buildTestUrl = useCallback(
     (extra?: Record<string, string>) => {

@@ -7,7 +7,9 @@ import InboxFilterSidebar, {
   ChannelInfo,
   InboxFilters,
   StatusTab,
+  DEFAULT_TOPICS,
 } from '../components/inbox/inbox-filter-sidebar';
+import { ColoredItem } from '../components/inbox/inbox-filter-add-item-form';
 import InboxConversationList from '../components/inbox/inbox-conversation-list';
 import InboxChatArea from '../components/inbox/inbox-chat-area';
 import InboxCustomerProfile from '../components/inbox/inbox-customer-profile';
@@ -39,6 +41,7 @@ export default function InboxPage() {
   const [filters, setFilters] = useState<InboxFilters>(DEFAULT_FILTERS);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [channels, setChannels] = useState<ChannelInfo[]>([]);
+  const [topics, setTopics] = useState<ColoredItem[]>(DEFAULT_TOPICS);
   const [profileRefreshKey, setProfileRefreshKey] = useState(0);
 
   // Fetch conversation list and channels on mount
@@ -184,6 +187,8 @@ export default function InboxPage() {
         totalCount={totalCount}
         unassignedCount={unassignedCount}
         channels={channels}
+        topics={topics}
+        onTopicsChange={setTopics}
       />
 
       {/* Zone 2: Conversation list */}
@@ -207,6 +212,16 @@ export default function InboxPage() {
           sendWsMessage={sendMessage}
           onConversationUpdate={handleConversationUpdate}
           onNoteAdded={() => setProfileRefreshKey((k) => k + 1)}
+          onConversationDeleted={(id) => {
+            setConversations((prev) => prev.filter((c) => c.id !== id));
+            setSelectedId(null);
+          }}
+          topics={topics.map((t) => t.name)}
+          onTopicAdded={(name) => {
+            if (!topics.find((t) => t.name === name)) {
+              setTopics((prev) => [...prev, { name, color: '#6B7280' }]);
+            }
+          }}
         />
       )}
 

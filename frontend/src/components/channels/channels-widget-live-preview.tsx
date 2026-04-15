@@ -16,7 +16,9 @@ export default function ChannelsWidgetLivePreview({ channelId }: Props) {
 
   const widgetBase =
     (import.meta as any).env?.VITE_WIDGET_TEST_URL ||
-    `${window.location.protocol}//${window.location.hostname}:5174`;
+    (window.location.hostname === 'localhost'
+      ? 'http://localhost:5174'
+      : `${window.location.origin}/widget`);
 
   const widgetUrl = useMemo(
     () => `${widgetBase}/?channel_id=${channelId}&_k=${reloadKey}`,

@@ -98,5 +98,37 @@ export function useInboxChatActions({ detail, currentAgent, setDetail, onConvers
     }
   }
 
-  return { actionLoading, error, setError, handleAssign, handleClose, handleReturnToBot, handleMarkSpam, handleUnmarkSpam };
+  async function handleReopen() {
+    if (!detail) return;
+    setActionLoading(true);
+    setError(null);
+    try {
+      await apiClient.patch(`/conversations/${detail.id}/reopen`);
+      setDetail((prev) => prev ? { ...prev, status: 'bot', assigned_agent_id: null, assigned_agent_name: null, closed_at: null } : prev);
+      onConversationUpdate({ id: detail.id, status: 'bot', assigned_agent_id: null });
+    } catch {
+      setError('Không thể mở lại hội thoại. Vui lòng thử lại.');
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!detail) return;
+    setActionLoading(true);
+    setError(null);
+    try {
+      await apiClient.delete(`/conversations/${detail.id}`);
+      onConversationUpdate({ id: detail.id, status: 'closed' } as any);
+      setDetail(null);
+      return true; // signal to parent to deselect
+    } catch {
+      setError('Không thể xóa hội thoại. Vui lòng thử lại.');
+      return false;
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  return { actionLoading, error, setError, handleAssign, handleClose, handleReturnToBot, handleMarkSpam, handleUnmarkSpam, handleReopen, handleDelete };
 }

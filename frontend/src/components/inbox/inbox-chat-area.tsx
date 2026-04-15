@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle, AlertOctagon, Send, X, UserPlus } from 'lucide-react';
+import { CheckCircle, AlertOctagon, Send, X, UserPlus, RotateCcw, Trash2 } from 'lucide-react';
 import { Agent, ConversationDetail, Message } from '../../types';
 import apiClient from '../../api/api-client';
 import { WsMessage } from '../../hooks/use-websocket';
@@ -15,6 +15,9 @@ interface Props {
   sendWsMessage: (msg: WsMessage) => void;
   onConversationUpdate: (conv: Partial<ConversationDetail> & { id: string }) => void;
   onNoteAdded?: () => void;
+  onConversationDeleted?: (id: string) => void;
+  topics?: string[];
+  onTopicAdded?: (topic: string) => void;
 }
 
 export default function InboxChatArea({
@@ -24,6 +27,9 @@ export default function InboxChatArea({
   sendWsMessage,
   onConversationUpdate,
   onNoteAdded,
+  onConversationDeleted,
+  topics = [],
+  onTopicAdded,
 }: Props) {
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -34,7 +40,7 @@ export default function InboxChatArea({
   const [agents, setAgents] = useState<Agent[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { actionLoading, error, setError, handleAssign, handleClose, handleReturnToBot, handleMarkSpam, handleUnmarkSpam } =
+  const { actionLoading, error, setError, handleAssign, handleClose, handleReturnToBot, handleMarkSpam, handleUnmarkSpam, handleReopen, handleDelete } =
     useInboxChatActions({ detail, currentAgent, setDetail, onConversationUpdate });
 
   // Fetch agents list for participant picker
@@ -161,15 +167,17 @@ export default function InboxChatArea({
           <InboxChatTopicButton
             conversationId={detail.id}
             currentTopic={topic}
+            topics={topics}
             onTopicSaved={(t) => {
               setTopic(t);
               setDetail((prev) => prev ? { ...prev, topic: t } : prev);
               onConversationUpdate({ id: detail.id, topic: t });
             }}
+            onTopicAdded={onTopicAdded}
           />
 
           {/* Close icon-only */}
-          {detail.status !== 'closed' && (
+          {detail.status !== 'closed' && detail.status !== 'spam' && (
             <button
               onClick={handleClose}
               disabled={actionLoading}
@@ -177,6 +185,18 @@ export default function InboxChatArea({
               title="Đóng hội thoại"
             >
               <CheckCircle size={14} />
+            </button>
+          )}
+
+          {/* Reopen — visible when closed or spam */}
+          {(detail.status === 'closed' || detail.status === 'spam') && (
+            <button
+              onClick={handleReopen}
+              disabled={actionLoading}
+              className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-blue-600 border border-gray-200 rounded-lg hover:border-blue-300 transition-colors disabled:opacity-50"
+              title="Mở lại hội thoại"
+            >
+              <RotateCcw size={14} />
             </button>
           )}
 
@@ -200,6 +220,20 @@ export default function InboxChatArea({
               <AlertOctagon size={14} />
             </button>
           )}
+
+          {/* Delete */}
+          <button
+            onClick={async () => {
+              if (!confirm('Bạn có chắc muốn xóa hội thoại này? Hành động không thể hoàn tác.')) return;
+              const ok = await handleDelete();
+              if (ok && detail) onConversationDeleted?.(detail.id);
+            }}
+            disabled={actionLoading}
+            className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-red-600 border border-gray-200 rounded-lg hover:border-red-300 transition-colors disabled:opacity-50"
+            title="Xóa hội thoại"
+          >
+            <Trash2 size={14} />
+          </button>
 
           {/* Participants avatar — near action buttons */}
           <div className="relative">

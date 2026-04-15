@@ -45,7 +45,7 @@ function getInitials(name: string): string {
 // Status (bot/agent/closed) is now conveyed via the left border color of each row.
 const SOURCE_BADGE: Record<'web' | 'facebook' | 'zalo', { label: string; cls: string }> = {
   web: { label: 'WEB', cls: 'bg-slate-100 text-slate-700' },
-  facebook: { label: 'FB', cls: 'bg-blue-100 text-blue-700' },
+  facebook: { label: 'Facebook', cls: 'bg-blue-100 text-blue-700' },
   zalo: { label: 'ZALO', cls: 'bg-sky-100 text-sky-700' },
 };
 

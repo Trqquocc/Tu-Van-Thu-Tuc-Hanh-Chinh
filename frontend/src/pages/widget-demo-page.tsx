@@ -15,8 +15,10 @@ export default function WidgetDemoPage() {
 
   const [channelName, setChannelName] = useState<string | null>(null);
 
-  // Widget dev server URL — matches docker-compose port mapping
-  const widgetBase = `${window.location.protocol}//${window.location.hostname}:5174`;
+  // In dev: widget runs on port 5174. In prod: nginx serves at /widget/ path.
+  const widgetBase = window.location.hostname === 'localhost'
+    ? 'http://localhost:5174'
+    : `${window.location.origin}/widget`;
   const widgetUrl = channelId ? `${widgetBase}?channel_id=${channelId}` : widgetBase;
 
   useEffect(() => {

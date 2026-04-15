@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { MoreHorizontal, Phone, Mail, Globe, MapPin, Tag } from 'lucide-react';
+import { MoreHorizontal, Phone, Mail, Globe, MapPin, Tag, ExternalLink } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Conversation, Visitor, VisitorType } from '../../types';
 import apiClient from '../../api/api-client';
 import { CollapsibleSection, EditableInfoRow } from './inbox-profile-info-row';
@@ -22,9 +23,11 @@ function getInitials(name: string): string {
 }
 
 export default function InboxCustomerProfile({ conversation, onLabelsChange }: Props) {
+  const navigate = useNavigate();
   const [visitor, setVisitor] = useState<Visitor | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
   // Messages for activities come from conversation detail; fetch separately
   const [messages, setMessages] = useState<import('../../types').Message[]>([]);
 
@@ -121,9 +124,28 @@ export default function InboxCustomerProfile({ conversation, onLabelsChange }: P
             </select>
           )}
         </div>
-        <button className="p-1 text-gray-400 hover:text-gray-600 rounded transition-colors flex-shrink-0">
-          <MoreHorizontal size={16} />
-        </button>
+        <div className="relative flex-shrink-0">
+          <button
+            onClick={() => setShowMenu((v) => !v)}
+            className="p-1 text-gray-400 hover:text-gray-600 rounded transition-colors"
+          >
+            <MoreHorizontal size={16} />
+          </button>
+          {showMenu && (
+            <div className="absolute right-0 top-7 z-50 bg-white border border-gray-200 rounded-lg shadow-lg w-44 py-1">
+              <button
+                onClick={() => {
+                  setShowMenu(false);
+                  navigate(`/customers?visitor=${visitor?.id ?? conversation?.visitor_id}`);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-xs text-gray-700 hover:bg-gray-50 transition-colors text-left"
+              >
+                <ExternalLink size={12} />
+                Xem hồ sơ khách hàng
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {error && (

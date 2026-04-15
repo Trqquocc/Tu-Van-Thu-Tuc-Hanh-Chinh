@@ -27,6 +27,8 @@ interface Props {
   totalCount: number;
   unassignedCount: number;
   channels: ChannelInfo[];
+  topics: ColoredItem[];
+  onTopicsChange: (topics: ColoredItem[]) => void;
 }
 
 const DEFAULT_LABELS: ColoredItem[] = [
@@ -37,7 +39,7 @@ const DEFAULT_LABELS: ColoredItem[] = [
   { name: 'Marketing', color: '#8B5CF6' },
 ];
 
-const DEFAULT_TOPICS: ColoredItem[] = [
+export const DEFAULT_TOPICS: ColoredItem[] = [
   { name: 'Đăng ký khai sinh', color: '#06B6D4' },
   { name: 'Cấp phép xây dựng', color: '#F97316' },
   { name: 'Đăng ký kinh doanh', color: '#8B5CF6' },
@@ -119,9 +121,8 @@ function TopicFilterItem({
   );
 }
 
-export default function InboxFilterSidebar({ filters, onChange, totalCount, unassignedCount, channels }: Props) {
+export default function InboxFilterSidebar({ filters, onChange, totalCount, unassignedCount, channels, topics, onTopicsChange }: Props) {
   const [labels, setLabels] = useState<ColoredItem[]>(DEFAULT_LABELS);
-  const [topics, setTopics] = useState<ColoredItem[]>(DEFAULT_TOPICS);
   const [addingLabel, setAddingLabel] = useState(false);
   const [addingTopic, setAddingTopic] = useState(false);
 
@@ -151,7 +152,7 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
   }
 
   function addTopic(item: ColoredItem) {
-    if (!topics.find((t) => t.name === item.name)) setTopics([...topics, item]);
+    if (!topics.find((t) => t.name === item.name)) onTopicsChange([...topics, item]);
     setAddingTopic(false);
   }
 
@@ -163,6 +164,27 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
 
   return (
     <div className="w-[234px] flex-shrink-0 flex flex-col h-full bg-[#F8FAFC] border-r border-gray-200 overflow-y-auto text-[11px]">
+      {/* Status tabs at top */}
+      <div className="border-b border-gray-200 flex flex-shrink-0">
+        {(['open', 'closed', 'spam'] as StatusTab[]).map((tab) => {
+          const tabLabels: Record<StatusTab, string> = { open: 'Mở', closed: 'Đóng', spam: 'Spam' };
+          return (
+            <button
+              key={tab}
+              onClick={() => setStatusTab(tab)}
+              className={[
+                'flex-1 py-2.5 text-xs font-semibold transition-colors',
+                filters.statusTab === tab
+                  ? 'text-blue-600 border-b-2 border-blue-600 bg-white'
+                  : 'text-gray-500 hover:text-gray-700',
+              ].join(' ')}
+            >
+              {tabLabels[tab]}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Top quick filters */}
       <div className="px-2 pt-3 pb-2 border-b border-gray-200">
         <button
@@ -206,7 +228,7 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
           const labels: Record<SourceFilter, string> = {
             all: 'Tất cả',
             web: 'WEB',
-            facebook: 'FB',
+            facebook: 'Facebook',
             zalo: 'ZALO',
           };
           const active = filters.source === s;
@@ -318,27 +340,6 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
       </CollapsibleSection>
 
       <div className="flex-1" />
-
-      {/* Status tabs at bottom */}
-      <div className="border-t border-gray-200 flex">
-        {(['open', 'closed', 'spam'] as StatusTab[]).map((tab) => {
-          const tabLabels: Record<StatusTab, string> = { open: 'Mở', closed: 'Đóng', spam: 'Spam' };
-          return (
-            <button
-              key={tab}
-              onClick={() => setStatusTab(tab)}
-              className={[
-                'flex-1 py-2.5 text-xs font-semibold transition-colors',
-                filters.statusTab === tab
-                  ? 'text-blue-600 border-t-2 border-blue-600 bg-white'
-                  : 'text-gray-500 hover:text-gray-700',
-              ].join(' ')}
-            >
-              {tabLabels[tab]}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

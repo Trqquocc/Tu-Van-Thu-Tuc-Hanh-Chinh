@@ -265,3 +265,61 @@ async def unmark_spam(
     })
 
     return {"message": "Đã bỏ đánh dấu spam"}
+
+
+@router.patch("/{conversation_id}/reopen")
+async def reopen_conversation(
+    conversation_id: UUID,
+    agent: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    """Reopen a closed or spam conversation, return to bot."""
+    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    conv = result.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    if conv.status not in ("closed", "spam"):
+        raise HTTPException(status_code=400, detail="Chỉ mở lại hội thoại đã đóng hoặc spam")
+
+    conv.status = "bot"
+    conv.closed_at = None
+    conv.assigned_agent_id = None
+    await db.commit()
+
+    await manager.broadcast_to_agents({
+        "type": "conversation_updated",
+        "conversation_id": str(conversation_id),
+        "status": "bot",
+        "assigned_agent_id": None,
+        "assigned_agent_name": None,
+    })
+
+    return {"message": "Đã mở lại hội thoại"}
+
+
+@router.delete("/{conversation_id}")
+async def delete_conversation(
+    conversation_id: UUID,
+    agent: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a conversation and its messages."""
+    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    conv = result.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+
+    # Delete messages first
+    from app.models.message import Message
+    await db.execute(select(Message).where(Message.conversation_id == conversation_id))
+    from sqlalchemy import delete
+    await db.execute(delete(Message).where(Message.conversation_id == conversation_id))
+    await db.execute(delete(Conversation).where(Conversation.id == conversation_id))
+    await db.commit()
+
+    await manager.broadcast_to_agents({
+        "type": "conversation_deleted",
+        "conversation_id": str(conversation_id),
+    })
+
+    return {"message": "Đã xóa hội thoại"}
