@@ -64,9 +64,12 @@ export default function ChannelsPage() {
       const params = new URLSearchParams();
       if (selectedChannelId) params.set('channel_id', selectedChannelId);
       if (extra) Object.entries(extra).forEach(([k, v]) => params.set(k, v));
-      const base = window.location.hostname === 'localhost'
-        ? 'http://localhost:8000'
-        : window.location.origin;
+      const { hostname, port, protocol, origin } = window.location;
+      // In dev (Vite port != 8000), backend serves /demo on :8000 of same host
+      const devHosts = new Set(['localhost', '127.0.0.1', '0.0.0.0']);
+      const base = devHosts.has(hostname) && port && port !== '8000'
+        ? `${protocol}//${hostname}:8000`
+        : origin;
       return `${base}/demo/widget-test?${params.toString()}`;
     },
     [selectedChannelId],
