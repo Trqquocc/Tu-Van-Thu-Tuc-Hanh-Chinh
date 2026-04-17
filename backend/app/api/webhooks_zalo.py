@@ -69,20 +69,39 @@ async def zalo_event(zalo_app_id: str, request: Request):
     if not messages:
         return {"ok": True}
 
-    # Find integration linked to this connection
-    async with async_session() as db:
-        r = await db.execute(
-            select(ChannelIntegration).where(
-                ChannelIntegration.connection_id == conn.id,
-                ChannelIntegration.platform == "zalo",
+    # Route each message to the ChannelIntegration matching its OA ID.
+    # One Zalo app may own multiple OAs — Zalo sends webhooks for ALL of them
+    # to the same URL, so we must filter by recipient.id (the target OA).
+    oa_ids = {m.external_account_id for m in messages if m.external_account_id}
+    integrations_by_oa: dict[str, ChannelIntegration] = {}
+    if oa_ids:
+        async with async_session() as db:
+            r = await db.execute(
+                select(ChannelIntegration).where(
+                    ChannelIntegration.connection_id == conn.id,
+                    ChannelIntegration.platform == "zalo",
+                    ChannelIntegration.external_id.in_(oa_ids),
+                )
             )
-        )
-        integration = r.scalar_one_or_none()
+            for integ in r.scalars().all():
+                integrations_by_oa[integ.external_id] = integ
 
-    if not integration:
-        logger.warning("Zalo webhook: no integration for app_id=%s", zalo_app_id)
-        return {"ok": True}
-
+    delivered = 0
     for msg in messages:
+        oa_id = msg.external_account_id
+        if not oa_id:
+            logger.warning(
+                "Zalo webhook app_id=%s: missing recipient.id in payload, skipping message",
+                zalo_app_id,
+            )
+            continue
+        integration = integrations_by_oa.get(oa_id)
+        if not integration:
+            logger.warning(
+                "Zalo webhook app_id=%s: OA %s not connected to any channel, skipping",
+                zalo_app_id, oa_id,
+            )
+            continue
         await ingest_inbound(integration, msg)
-    return {"ok": True}
+        delivered += 1
+    return {"ok": True, "delivered": delivered}

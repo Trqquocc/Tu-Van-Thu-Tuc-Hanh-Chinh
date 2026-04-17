@@ -46,6 +46,10 @@ class ZaloAdapter(ChannelAdapter):
         if evt not in ("user_send_text", "user_send_image", "user_send_link"):
             return []
         sender = (payload.get("sender") or {}).get("id")
+        # recipient.id is the OA ID that received this user message. One Zalo
+        # app may own multiple OAs — all share the same webhook URL, so the
+        # OA ID is required to route to the correct ChannelIntegration.
+        oa_id = (payload.get("recipient") or {}).get("id")
         msg = payload.get("message") or {}
         text = msg.get("text", "")
         ts_ms = int(payload.get("timestamp", 0))
@@ -57,6 +61,7 @@ class ZaloAdapter(ChannelAdapter):
                 text=text,
                 timestamp=datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc) if ts_ms else datetime.now(timezone.utc),
                 raw=payload,
+                external_account_id=str(oa_id) if oa_id else None,
             )
         ]
 

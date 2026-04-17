@@ -13,6 +13,10 @@ class InboundMessage:
     timestamp: datetime
     attachments: list[dict] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
+    # The OA / Page that received the message (Zalo oa_id, FB page_id).
+    # Used by webhook handlers to route to the correct ChannelIntegration
+    # when one Connection (app) owns multiple OAs/Pages.
+    external_account_id: str | None = None
 
 
 @dataclass
