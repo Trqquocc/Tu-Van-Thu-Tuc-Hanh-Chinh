@@ -14,5 +14,6 @@ from app.models.webhook_event import WebhookEvent
 from app.models.audit_log import AuditLog
 from app.models.facebook_app import FacebookApp
 from app.models.connection import Connection
+from app.models.agent_team import AgentTeam, AgentTeamMember
 
-__all__ = ["Visitor", "Agent", "Conversation", "Message", "WidgetConfig", "KnowledgeBaseArticle", "CozeBot", "SystemSetting", "ChannelIntegration", "SystemAlert", "OAuthState", "OAuthPending", "WebhookEvent", "AuditLog", "FacebookApp", "Connection"]
+__all__ = ["Visitor", "Agent", "Conversation", "Message", "WidgetConfig", "KnowledgeBaseArticle", "CozeBot", "SystemSetting", "ChannelIntegration", "SystemAlert", "OAuthState", "OAuthPending", "WebhookEvent", "AuditLog", "FacebookApp", "Connection", "AgentTeam", "AgentTeamMember"]

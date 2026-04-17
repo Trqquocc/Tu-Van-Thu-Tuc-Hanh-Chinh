@@ -6,6 +6,7 @@ import InboxPage from './pages/inbox-page';
 import CustomersPage from './pages/customers-page';
 import ReportsPage from './pages/reports-page';
 import AgentsPage from './pages/agents-page';
+import TeamsPage from './pages/teams-page';
 import ChannelsPage from './pages/channels-page';
 import KnowledgeBasePage from './pages/knowledge-base-page';
 import WorkflowPage from './pages/workflow-page';
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="/customers" element={<CustomersPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/agents" element={<AdminOnly><AgentsPage /></AdminOnly>} />
+            <Route path="/teams" element={<AdminOnly><TeamsPage /></AdminOnly>} />
             <Route path="/channels" element={<AdminOnly><ChannelsOrFbRedirect /></AdminOnly>} />
             <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
             <Route path="/workflow" element={<WorkflowPage />} />

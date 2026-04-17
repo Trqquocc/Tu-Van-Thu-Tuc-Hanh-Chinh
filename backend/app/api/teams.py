@@ -1,0 +1,249 @@
+"""Agent Team (Nhóm nhân viên) management API.
+
+- List/get endpoints are available to any authenticated agent.
+- Create/update/delete and membership mutations require admin role.
+"""
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.database import get_db
+from app.models.agent import Agent
+from app.models.agent_team import AgentTeam, AgentTeamMember
+from app.services.auth import get_current_agent, require_admin
+
+router = APIRouter()
+
+
+# ---------------------------------------------------------------------------
+# Schemas
+# ---------------------------------------------------------------------------
+
+
+class TeamCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class TeamUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class TeamMembersRequest(BaseModel):
+    agent_ids: list[UUID]
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _serialize_team(team: AgentTeam, member_count: int) -> dict:
+    return {
+        "id": str(team.id),
+        "name": team.name,
+        "description": team.description,
+        "member_count": member_count,
+        "created_at": team.created_at.isoformat() if team.created_at else None,
+        "updated_at": team.updated_at.isoformat() if team.updated_at else None,
+    }
+
+
+def _serialize_member(member: AgentTeamMember) -> dict:
+    a = member.agent
+    return {
+        "id": str(member.id),
+        "agent_id": str(a.id),
+        "email": a.email,
+        "full_name": a.full_name,
+        "role": a.role,
+        "avatar_url": a.avatar_url,
+        "joined_at": member.joined_at.isoformat() if member.joined_at else None,
+    }
+
+
+# Shared team-scope helpers (agent_team_ids, team_agent_ids, ...) live in
+# app/services/team_scope.py so WS and conversations modules can reuse them
+# without importing this router module.
+
+
+# ---------------------------------------------------------------------------
+# CRUD endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get("")
+async def list_teams(
+    _agent: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all teams with member counts."""
+    # Teams
+    r = await db.execute(select(AgentTeam).order_by(AgentTeam.name))
+    teams = r.scalars().all()
+
+    # Counts in a single query
+    r2 = await db.execute(
+        select(AgentTeamMember.team_id, func.count(AgentTeamMember.id)).group_by(
+            AgentTeamMember.team_id
+        )
+    )
+    counts = {row[0]: row[1] for row in r2.all()}
+
+    return [_serialize_team(t, counts.get(t.id, 0)) for t in teams]
+
+
+@router.post("", status_code=201)
+async def create_team(
+    body: TeamCreateRequest,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    name = body.name.strip()
+    existing = await db.execute(select(AgentTeam).where(AgentTeam.name == name))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail="Tên nhóm đã tồn tại")
+
+    team = AgentTeam(name=name, description=(body.description or None))
+    db.add(team)
+    await db.commit()
+    await db.refresh(team)
+    return _serialize_team(team, 0)
+
+
+@router.get("/{team_id}")
+async def get_team(
+    team_id: UUID,
+    _agent: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    r = await db.execute(
+        select(AgentTeam)
+        .options(selectinload(AgentTeam.members).selectinload(AgentTeamMember.agent))
+        .where(AgentTeam.id == team_id)
+    )
+    team = r.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+    return {
+        **_serialize_team(team, len(team.members)),
+        "members": [_serialize_member(m) for m in team.members],
+    }
+
+
+@router.patch("/{team_id}")
+async def update_team(
+    team_id: UUID,
+    body: TeamUpdateRequest,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    team = r.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+    if body.name is not None:
+        new_name = body.name.strip()
+        if new_name != team.name:
+            dup = await db.execute(
+                select(AgentTeam).where(AgentTeam.name == new_name, AgentTeam.id != team_id)
+            )
+            if dup.scalar_one_or_none():
+                raise HTTPException(status_code=409, detail="Tên nhóm đã tồn tại")
+            team.name = new_name
+    if body.description is not None:
+        team.description = body.description or None
+
+    await db.commit()
+    await db.refresh(team)
+
+    count_r = await db.execute(
+        select(func.count()).select_from(AgentTeamMember).where(AgentTeamMember.team_id == team_id)
+    )
+    return _serialize_team(team, count_r.scalar() or 0)
+
+
+@router.delete("/{team_id}")
+async def delete_team(
+    team_id: UUID,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    team = r.scalar_one_or_none()
+    if not team:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+    await db.delete(team)
+    await db.commit()
+    return {"message": "Đã xóa nhóm"}
+
+
+# ---------------------------------------------------------------------------
+# Membership mutations
+# ---------------------------------------------------------------------------
+
+
+@router.post("/{team_id}/members", status_code=201)
+async def add_team_members(
+    team_id: UUID,
+    body: TeamMembersRequest,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    # Validate team
+    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    if not r.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+    if not body.agent_ids:
+        return {"added": 0}
+
+    # Validate agents exist + active
+    ar = await db.execute(
+        select(Agent.id).where(Agent.id.in_(body.agent_ids), Agent.is_active.is_(True))
+    )
+    valid_ids = {row[0] for row in ar.all()}
+
+    # Skip already-members to avoid unique-constraint explosion
+    existing_r = await db.execute(
+        select(AgentTeamMember.agent_id).where(
+            AgentTeamMember.team_id == team_id,
+            AgentTeamMember.agent_id.in_(valid_ids),
+        )
+    )
+    existing_ids = {row[0] for row in existing_r.all()}
+    to_add = valid_ids - existing_ids
+
+    for aid in to_add:
+        db.add(AgentTeamMember(team_id=team_id, agent_id=aid))
+    await db.commit()
+
+    return {"added": len(to_add), "skipped": len(body.agent_ids) - len(to_add)}
+
+
+@router.delete("/{team_id}/members/{agent_id}")
+async def remove_team_member(
+    team_id: UUID,
+    agent_id: UUID,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    r = await db.execute(
+        select(AgentTeamMember).where(
+            AgentTeamMember.team_id == team_id,
+            AgentTeamMember.agent_id == agent_id,
+        )
+    )
+    member = r.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=404, detail="Nhân viên không thuộc nhóm")
+    await db.delete(member)
+    await db.commit()
+    return {"message": "Đã xóa thành viên"}

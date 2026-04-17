@@ -194,12 +194,22 @@ export default function InboxConversationList({ conversations, selectedId, onSel
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between">
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${badge.cls}`}>
-                      {badge.label}
-                    </span>
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+                      {conv.assigned_team_name && (
+                        <span
+                          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 truncate"
+                          title={`Nhóm: ${conv.assigned_team_name}`}
+                        >
+                          {conv.assigned_team_name}
+                        </span>
+                      )}
+                    </div>
                     {conv.unread_count > 0 && (
-                      <span className="text-[10px] font-bold text-white bg-red-500 rounded-full px-1.5 py-0.5 min-w-[18px] text-center">
+                      <span className="text-[10px] font-bold text-white bg-red-500 rounded-full px-1.5 py-0.5 min-w-[18px] text-center flex-shrink-0">
                         {conv.unread_count}
                       </span>
                     )}

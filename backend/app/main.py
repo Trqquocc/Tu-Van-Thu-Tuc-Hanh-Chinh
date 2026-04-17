@@ -36,6 +36,7 @@ from app.api.visitors_bulk import router as visitors_bulk_router
 from app.api.visitors_public import router as visitors_public_router
 from app.api.agents import router as agents_router
 from app.api.agents_admin import router as agents_admin_router
+from app.api.teams import router as teams_router
 from app.api.uploads import router as uploads_router
 from app.api.knowledge_base import router as kb_router
 from app.api.coze_bots import router as coze_bots_router
@@ -103,6 +104,7 @@ app.include_router(visitors_bulk_router, prefix="/api/visitors", tags=["Khách (
 app.include_router(visitors_public_router, prefix="/api/visitors", tags=["Khách (public)"])
 app.include_router(agents_router, prefix="/api/agents", tags=["Agent"])
 app.include_router(agents_admin_router, prefix="/api/agents", tags=["Agent Admin"])
+app.include_router(teams_router, prefix="/api/teams", tags=["Nhóm nhân viên"])
 app.include_router(uploads_router, prefix="/api/uploads", tags=["Upload"])
 app.include_router(kb_router, prefix="/api/knowledge-base", tags=["Knowledge Base"])
 app.include_router(coze_bots_router)

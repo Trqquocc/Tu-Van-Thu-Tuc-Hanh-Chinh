@@ -25,3 +25,9 @@ class Agent(Base, TimestampMixin):
     recovery_codes = Column(JSONB, nullable=True)
 
     conversations = relationship("Conversation", back_populates="assigned_agent")
+    team_memberships = relationship(
+        "AgentTeamMember",
+        back_populates="agent",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

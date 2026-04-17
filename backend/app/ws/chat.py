@@ -11,7 +11,16 @@ from app.models.conversation import Conversation
 from app.services.conversation import get_or_create_visitor, get_or_create_conversation, save_message
 from app.services.auto_label import auto_label_visitor
 from app.services.coze import CozeService, get_active_coze_service
+from app.services.team_scope import conversation_broadcast_target_ids
 from app.ws.manager import manager
+
+
+async def _broadcast_for_conversation(db, conv_team_id, data: dict) -> None:
+    targets = await conversation_broadcast_target_ids(db, conv_team_id)
+    if targets is None:
+        await manager.broadcast_to_agents(data)
+    else:
+        await manager.broadcast_to_agent_ids(targets, data)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -111,7 +120,12 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                 # Staff can remove incorrect labels via the visitor profile UI.
                 added_label = await auto_label_visitor(db, visitor.id, content)
 
-                await manager.broadcast_to_agents({
+                # Reload conversation to get the freshest team assignment
+                # before scoping the broadcast audience.
+                result = await db.execute(select(Conversation).where(Conversation.id == conv_id))
+                conversation = result.scalar_one()
+
+                await _broadcast_for_conversation(db, conversation.assigned_team_id, {
                     "type": "new_message",
                     "conversation_id": str(conv_id),
                     "message": {
@@ -122,10 +136,6 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                     },
                     "auto_label_added": added_label,
                 })
-
-                # Reload conversation to check current status
-                result = await db.execute(select(Conversation).where(Conversation.id == conv_id))
-                conversation = result.scalar_one()
 
             # If bot mode, stream response from the per-connection service
             if conversation.status == "bot":
@@ -152,16 +162,21 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                         "id": str(bot_msg.id),
                     })
 
-                    await manager.broadcast_to_agents({
-                        "type": "new_message",
-                        "conversation_id": str(conv_id),
-                        "message": {
-                            "id": str(bot_msg.id),
-                            "sender_type": "bot",
-                            "content": bot_text,
-                            "created_at": str(bot_msg.created_at),
-                        },
-                    })
+                    async with async_session() as db_bcast:
+                        await _broadcast_for_conversation(
+                            db_bcast,
+                            conversation.assigned_team_id,
+                            {
+                                "type": "new_message",
+                                "conversation_id": str(conv_id),
+                                "message": {
+                                    "id": str(bot_msg.id),
+                                    "sender_type": "bot",
+                                    "content": bot_text,
+                                    "created_at": str(bot_msg.created_at),
+                                },
+                            },
+                        )
                 else:
                     logger.warning(
                         "Bot không trả về nội dung cho session=%s conv_id=%s coze_conv_id=%s. "

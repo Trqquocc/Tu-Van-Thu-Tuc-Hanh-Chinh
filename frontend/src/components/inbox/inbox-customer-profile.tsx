@@ -10,6 +10,9 @@ import InboxProfileActivities from './inbox-profile-activities';
 interface Props {
   conversation: Conversation | null;
   onLabelsChange?: (conversationId: string, labels: string[]) => void;
+  /** Fires when any visitor field is edited (name/phone/email/...) so the
+   *  conversation list can refresh its visitor_name / cached preview fields. */
+  onVisitorChange?: (conversationId: string, visitor: Visitor) => void;
 }
 
 function getInitials(name: string): string {
@@ -22,7 +25,7 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-export default function InboxCustomerProfile({ conversation, onLabelsChange }: Props) {
+export default function InboxCustomerProfile({ conversation, onLabelsChange, onVisitorChange }: Props) {
   const navigate = useNavigate();
   const [visitor, setVisitor] = useState<Visitor | null>(null);
   const [loading, setLoading] = useState(false);
@@ -72,26 +75,33 @@ export default function InboxCustomerProfile({ conversation, onLabelsChange }: P
   const visitorType = (visitor?.type || 'guest') as VisitorType;
   const typeInfo = TYPE_LABELS[visitorType];
 
-  /** Patch the visitor type */
-  async function handleTypeChange(newType: VisitorType) {
-    if (!visitor || newType === visitor.type) return;
+  /** Patch arbitrary visitor field and sync state + list. */
+  async function patchField(patch: Partial<Visitor>) {
+    if (!visitor) return;
     try {
-      const res = await apiClient.patch<Visitor>(`/visitors/${visitor.id}`, { type: newType });
+      const res = await apiClient.patch<Visitor>(`/visitors/${visitor.id}`, patch);
       setVisitor(res.data);
+      if (conversation) onVisitorChange?.(conversation.id, res.data);
     } catch {
-      // Silently fail
+      // Silently fail — keep user's typed value on screen
     }
   }
 
-  /** Patch the notes field on blur */
+  async function handleTypeChange(newType: VisitorType) {
+    if (!visitor || newType === visitor.type) return;
+    await patchField({ type: newType });
+  }
+
   async function handleNoteBlur(notes: string) {
-    if (!visitor) return;
-    try {
-      const res = await apiClient.patch<Visitor>(`/visitors/${visitor.id}`, { notes: notes || null });
-      setVisitor(res.data);
-    } catch {
-      // Silently fail — user still sees their typed value
-    }
+    await patchField({ notes: notes || null } as Partial<Visitor>);
+  }
+
+  /** Build an onSave handler for a given editable contact field. */
+  function saveField(key: 'phone' | 'email' | 'country' | 'city') {
+    return async (value: string) => {
+      const trimmed = value.trim();
+      await patchField({ [key]: trimmed || null } as Partial<Visitor>);
+    };
   }
 
   return (
@@ -170,10 +180,10 @@ export default function InboxCustomerProfile({ conversation, onLabelsChange }: P
             ))}
           </select>
         </div>
-        <EditableInfoRow readOnly icon={Phone} label="Điện thoại" fieldKey="phone" value={visitor?.phone ?? ''} />
-        <EditableInfoRow readOnly icon={Mail} label="Email" fieldKey="email" value={visitor?.email ?? ''} />
-        <EditableInfoRow readOnly icon={Globe} label="Quốc gia" fieldKey="country" value={visitor?.country ?? ''} />
-        <EditableInfoRow readOnly icon={MapPin} label="Thành phố" fieldKey="city" value={visitor?.city ?? ''} />
+        <EditableInfoRow icon={Phone} label="Điện thoại" fieldKey="phone" value={visitor?.phone ?? ''} onSave={saveField('phone')} />
+        <EditableInfoRow icon={Mail} label="Email" fieldKey="email" value={visitor?.email ?? ''} onSave={saveField('email')} />
+        <EditableInfoRow icon={Globe} label="Quốc gia" fieldKey="country" value={visitor?.country ?? ''} onSave={saveField('country')} />
+        <EditableInfoRow icon={MapPin} label="Thành phố" fieldKey="city" value={visitor?.city ?? ''} onSave={saveField('city')} />
       </CollapsibleSection>
 
       {/* Labels */}

@@ -17,6 +17,7 @@ from app.services.channels.base import InboundMessage
 from app.services.channels.dispatcher import dispatcher
 from app.services.channels.profile_sync import sync_new_visitor
 from app.services.conversation import save_message
+from app.services.team_scope import conversation_broadcast_target_ids
 from app.ws.manager import manager
 
 logger = logging.getLogger(__name__)
@@ -78,15 +79,27 @@ async def ingest_inbound(integration: ChannelIntegration, msg: InboundMessage) -
     if visitor_new:
         asyncio.create_task(sync_new_visitor(visitor.id, integration.id))
 
-    # Broadcast to agents — shape must match frontend inbox handler
+    # Broadcast to agents — shape must match frontend inbox handler.
+    # Scope by the conversation's team (NULL team → everyone).
+    async with async_session() as db_bcast:
+        targets = await conversation_broadcast_target_ids(db_bcast, conv.assigned_team_id)
+
+    async def _send(payload: dict) -> None:
+        if targets is None:
+            await manager.broadcast_to_agents(payload)
+        else:
+            await manager.broadcast_to_agent_ids(targets, payload)
+
     if conv_new:
-        await manager.broadcast_to_agents({
+        await _send({
             "type": "new_conversation",
             "data": {
                 "id": str(conv.id),
                 "visitor_id": str(conv.visitor_id),
                 "assigned_agent_id": None,
                 "assigned_agent_name": None,
+                "assigned_team_id": str(conv.assigned_team_id) if conv.assigned_team_id else None,
+                "assigned_team_name": None,
                 "status": conv.status,
                 "source": integration.platform,
                 "topic": None,
@@ -102,7 +115,7 @@ async def ingest_inbound(integration: ChannelIntegration, msg: InboundMessage) -
             },
         })
     else:
-        await manager.broadcast_to_agents({
+        await _send({
             "type": "new_message",
             "conversation_id": str(conv.id),
             "message": {

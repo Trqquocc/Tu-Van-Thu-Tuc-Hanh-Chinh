@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -75,21 +75,39 @@ async def list_conversations(
     db: AsyncSession,
     status_filter: str | None = None,
     agent_id: UUID | None = None,
+    visible_team_ids: list[UUID] | None = None,
 ) -> list[dict]:
-    """List conversations with last message preview."""
-    from app.models.agent import Agent
+    """List conversations with last message preview.
+
+    If ``visible_team_ids`` is a list (possibly empty), apply the scoped-visibility
+    rule: only conversations with ``assigned_team_id`` NULL or in the list are
+    returned. Pass ``None`` to disable the filter (e.g. admin callers).
+    """
+    from app.models.agent import Agent  # noqa: F401  (kept for import side-effect)
     query = (
         select(Conversation)
         .options(
             selectinload(Conversation.visitor),
             selectinload(Conversation.assigned_agent),
             selectinload(Conversation.channel),
+            selectinload(Conversation.assigned_team),
         )
     )
     if status_filter:
         query = query.where(Conversation.status == status_filter)
     if agent_id:
         query = query.where(Conversation.assigned_agent_id == agent_id)
+    if visible_team_ids is not None:
+        if visible_team_ids:
+            query = query.where(
+                or_(
+                    Conversation.assigned_team_id.is_(None),
+                    Conversation.assigned_team_id.in_(visible_team_ids),
+                )
+            )
+        else:
+            # Agent belongs to no team → sees only unassigned conversations
+            query = query.where(Conversation.assigned_team_id.is_(None))
     query = query.order_by(Conversation.updated_at.desc())
 
     result = await db.execute(query)
@@ -111,6 +129,8 @@ async def list_conversations(
             "visitor_id": conv.visitor_id,
             "assigned_agent_id": conv.assigned_agent_id,
             "assigned_agent_name": conv.assigned_agent.full_name if conv.assigned_agent else None,
+            "assigned_team_id": str(conv.assigned_team_id) if conv.assigned_team_id else None,
+            "assigned_team_name": conv.assigned_team.name if conv.assigned_team else None,
             "status": conv.status,
             "source": conv.source or "web",
             "topic": conv.topic,
@@ -137,6 +157,7 @@ async def get_conversation_with_messages(
             selectinload(Conversation.messages),
             selectinload(Conversation.visitor),
             selectinload(Conversation.assigned_agent),
+            selectinload(Conversation.assigned_team),
         )
         .where(Conversation.id == conversation_id)
     )

@@ -82,6 +82,25 @@ class ConnectionManager:
         for agent_id in disconnected:
             self.disconnect_agent(agent_id)
 
+    async def broadcast_to_agent_ids(self, agent_ids, data: dict) -> None:
+        """Send ``data`` to a specific set of connected agents.
+
+        Accepts any iterable of UUIDs / strings. Agents not currently connected
+        are silently skipped — they'll pick up state on their next REST fetch.
+        """
+        targets = {str(a) for a in agent_ids}
+        disconnected = []
+        payload = json.dumps(data, ensure_ascii=False, default=str)
+        for agent_id, ws in self.agent_connections.items():
+            if agent_id not in targets:
+                continue
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                disconnected.append(agent_id)
+        for agent_id in disconnected:
+            self.disconnect_agent(agent_id)
+
 
 # Singleton instance
 manager = ConnectionManager()

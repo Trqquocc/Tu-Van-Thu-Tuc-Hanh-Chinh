@@ -5,6 +5,7 @@ import {
   Users,
   BarChart3,
   UserCog,
+  UsersRound,
   Radio,
   BookOpen,
   GitBranch,
@@ -29,6 +30,7 @@ const WORK_ITEMS: NavItem[] = [
   { label: 'Khách hàng', path: '/customers', icon: Users },
   { label: 'Báo cáo', path: '/reports', icon: BarChart3 },
   { label: 'Nhân viên', path: '/agents', icon: UserCog, adminOnly: true },
+  { label: 'Nhóm', path: '/teams', icon: UsersRound, adminOnly: true },
 ];
 
 const TOOL_ITEMS: NavItem[] = [

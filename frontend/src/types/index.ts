@@ -12,6 +12,8 @@ export interface Conversation {
   visitor_id: string;
   assigned_agent_id: string | null;
   assigned_agent_name: string | null;
+  assigned_team_id?: string | null;
+  assigned_team_name?: string | null;
   status: 'bot' | 'agent' | 'closed' | 'spam';
   source?: 'web' | 'facebook' | 'zalo';
   created_at: string;
@@ -25,6 +27,29 @@ export interface Conversation {
   visitor_labels: string[];
   channel_id: string | null;
   channel_name: string | null;
+}
+
+export interface AgentTeam {
+  id: string;
+  name: string;
+  description: string | null;
+  member_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface AgentTeamMember {
+  id: string;
+  agent_id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  avatar_url: string | null;
+  joined_at: string | null;
+}
+
+export interface AgentTeamDetail extends AgentTeam {
+  members: AgentTeamMember[];
 }
 
 export type VisitorType = 'guest' | 'lead' | 'customer';

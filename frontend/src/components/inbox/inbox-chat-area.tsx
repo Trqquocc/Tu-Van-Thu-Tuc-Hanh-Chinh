@@ -6,6 +6,7 @@ import { WsMessage } from '../../hooks/use-websocket';
 import InboxMessageBubble from './inbox-message-bubble';
 import InboxMessageInput from './inbox-message-input';
 import InboxChatTopicButton from './inbox-chat-topic-button';
+import InboxChatTeamButton from './inbox-chat-team-button';
 import { useInboxChatActions } from './use-inbox-chat-actions';
 
 interface Props {
@@ -174,6 +175,23 @@ export default function InboxChatArea({
               onConversationUpdate({ id: detail.id, topic: t });
             }}
             onTopicAdded={onTopicAdded}
+          />
+
+          {/* Team assign icon-only */}
+          <InboxChatTeamButton
+            conversationId={detail.id}
+            currentTeamId={detail.assigned_team_id ?? null}
+            currentTeamName={detail.assigned_team_name ?? null}
+            onTeamSaved={(teamId, teamName) => {
+              setDetail((prev) =>
+                prev ? { ...prev, assigned_team_id: teamId, assigned_team_name: teamName } : prev
+              );
+              onConversationUpdate({
+                id: detail.id,
+                assigned_team_id: teamId,
+                assigned_team_name: teamName,
+              });
+            }}
           />
 
           {/* Close icon-only */}

@@ -15,6 +15,8 @@ class ConversationResponse(BaseModel):
     closed_at: datetime | None
     topic: str | None = None
     assigned_agent_name: str | None = None
+    assigned_team_id: str | None = None
+    assigned_team_name: str | None = None
     # Included for list view
     visitor_name: str | None = None
     last_message: str | None = None

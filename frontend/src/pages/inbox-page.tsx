@@ -7,8 +7,10 @@ import InboxFilterSidebar, {
   ChannelInfo,
   InboxFilters,
   StatusTab,
+  TeamInfo,
   DEFAULT_TOPICS,
 } from '../components/inbox/inbox-filter-sidebar';
+import teamsApi from '../api/teams-api';
 import { ColoredItem } from '../components/inbox/inbox-filter-add-item-form';
 import InboxConversationList from '../components/inbox/inbox-conversation-list';
 import InboxChatArea from '../components/inbox/inbox-chat-area';
@@ -23,6 +25,7 @@ const DEFAULT_FILTERS: InboxFilters = {
   topic: null,
   channel: null,
   source: 'all',
+  team: null,
 };
 
 // Map UI status tab to conversation status values
@@ -41,10 +44,11 @@ export default function InboxPage() {
   const [filters, setFilters] = useState<InboxFilters>(DEFAULT_FILTERS);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [channels, setChannels] = useState<ChannelInfo[]>([]);
+  const [teams, setTeams] = useState<TeamInfo[]>([]);
   const [topics, setTopics] = useState<ColoredItem[]>(DEFAULT_TOPICS);
   const [profileRefreshKey, setProfileRefreshKey] = useState(0);
 
-  // Fetch conversation list and channels on mount
+  // Fetch conversation list, channels, and teams on mount
   useEffect(() => {
     setLoadError(null);
     apiClient
@@ -56,6 +60,11 @@ export default function InboxPage() {
       .get<ChannelInfo[]>('/widget-config/channels')
       .then((res) => setChannels(res.data))
       .catch(() => { /* non-critical */ });
+
+    teamsApi
+      .list()
+      .then((rows) => setTeams(rows.map((t) => ({ id: t.id, name: t.name }))))
+      .catch(() => { /* non-critical — empty team filter is OK */ });
   }, []);
 
   // Handle WebSocket: new message updates list metadata
@@ -99,16 +108,33 @@ export default function InboxPage() {
       const patch: Partial<Conversation> = {};
       if (lastMessage.status) patch.status = lastMessage.status as Conversation['status'];
       if ('assigned_agent_id' in lastMessage) patch.assigned_agent_id = lastMessage.assigned_agent_id as string | null;
-      setConversations((prev) =>
-        prev.map((c) => (c.id === convId ? { ...c, ...patch } : c))
-      );
+      if ('assigned_team_id' in lastMessage) patch.assigned_team_id = lastMessage.assigned_team_id as string | null;
+      if ('assigned_team_name' in lastMessage) patch.assigned_team_name = lastMessage.assigned_team_name as string | null;
+      setConversations((prev) => {
+        const existing = prev.find((c) => c.id === convId);
+        if (existing) {
+          return prev.map((c) => (c.id === convId ? { ...c, ...patch } : c));
+        }
+        // Row was hidden before (team scope) but is now visible to us — drop
+        // the update silently; backend will push `new_conversation` if needed.
+        return prev;
+      });
+    }
+
+    if (lastMessage.type === 'conversation_deleted') {
+      const convId = lastMessage.conversation_id as string;
+      setConversations((prev) => prev.filter((c) => c.id !== convId));
+      if (selectedId === convId) setSelectedId(null);
     }
 
     if (lastMessage.type === 'new_conversation' && lastMessage.data) {
       const newConv = lastMessage.data as Conversation;
-      setConversations((prev) => [newConv, ...prev]);
+      setConversations((prev) => {
+        if (prev.find((c) => c.id === newConv.id)) return prev;
+        return [newConv, ...prev];
+      });
     }
-  }, [lastMessage]);
+  }, [lastMessage, selectedId]);
 
   // Apply filters to conversation list
   const filteredConversations = conversations.filter((c) => {
@@ -132,6 +158,10 @@ export default function InboxPage() {
     // Channel filter (single-select)
     if (filters.channel && c.channel_name !== filters.channel) return false;
     if (filters.source !== 'all' && (c.source ?? 'web') !== filters.source) return false;
+
+    // Team filter
+    if (filters.team === 'unassigned' && c.assigned_team_id) return false;
+    if (filters.team && filters.team !== 'unassigned' && c.assigned_team_id !== filters.team) return false;
 
     return true;
   });
@@ -187,6 +217,7 @@ export default function InboxPage() {
         totalCount={totalCount}
         unassignedCount={unassignedCount}
         channels={channels}
+        teams={teams}
         topics={topics}
         onTopicsChange={setTopics}
       />
@@ -232,6 +263,21 @@ export default function InboxPage() {
         onLabelsChange={(convId, labels) => {
           setConversations((prev) =>
             prev.map((c) => (c.id === convId ? { ...c, visitor_labels: labels } : c))
+          );
+        }}
+        onVisitorChange={(convId, visitor) => {
+          // Keep conversation list in sync with freshly edited visitor info
+          // (name shows in the list row; labels already handled via onLabelsChange).
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId
+                ? {
+                    ...c,
+                    visitor_name: visitor.name ?? c.visitor_name,
+                    visitor_labels: visitor.labels ?? c.visitor_labels,
+                  }
+                : c
+            )
           );
         }}
       />

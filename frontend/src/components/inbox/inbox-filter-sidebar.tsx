@@ -14,11 +14,19 @@ export interface InboxFilters {
   topic: string | null;
   channel: string | null;
   source: SourceFilter;
+  // Team filter: `null` = don't filter by team; 'unassigned' = only rows
+  // without a team; team UUID = that team's rows.
+  team: string | null;
 }
 
 export interface ChannelInfo {
   id: string;
   channel_name: string;
+}
+
+export interface TeamInfo {
+  id: string;
+  name: string;
 }
 
 interface Props {
@@ -29,6 +37,7 @@ interface Props {
   channels: ChannelInfo[];
   topics: ColoredItem[];
   onTopicsChange: (topics: ColoredItem[]) => void;
+  teams: TeamInfo[];
 }
 
 const DEFAULT_LABELS: ColoredItem[] = [
@@ -121,7 +130,7 @@ function TopicFilterItem({
   );
 }
 
-export default function InboxFilterSidebar({ filters, onChange, totalCount, unassignedCount, channels, topics, onTopicsChange }: Props) {
+export default function InboxFilterSidebar({ filters, onChange, totalCount, unassignedCount, channels, topics, onTopicsChange, teams }: Props) {
   const [labels, setLabels] = useState<ColoredItem[]>(DEFAULT_LABELS);
   const [addingLabel, setAddingLabel] = useState(false);
   const [addingTopic, setAddingTopic] = useState(false);
@@ -245,6 +254,48 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
             </button>
           );
         })}
+      </CollapsibleSection>
+
+      {/* Team filter */}
+      <CollapsibleSection title="Nhóm" defaultOpen={false}>
+        <button
+          onClick={() => onChange({ ...filters, team: null })}
+          className={[
+            'w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm transition-colors text-left',
+            filters.team === null ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-100',
+          ].join(' ')}
+        >
+          Tất cả
+        </button>
+        <button
+          onClick={() => onChange({ ...filters, team: 'unassigned' })}
+          className={[
+            'w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm transition-colors text-left',
+            filters.team === 'unassigned'
+              ? 'bg-blue-50 text-blue-700 font-medium'
+              : 'text-gray-700 hover:bg-gray-100',
+          ].join(' ')}
+        >
+          Chưa gán nhóm
+        </button>
+        {teams.length === 0 ? (
+          <div className="px-2 py-1.5 text-xs text-gray-400 italic">Chưa có nhóm</div>
+        ) : (
+          teams.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => onChange({ ...filters, team: t.id })}
+              className={[
+                'w-full flex items-center gap-2 px-2 py-1.5 rounded text-sm transition-colors text-left',
+                filters.team === t.id
+                  ? 'bg-blue-50 text-blue-700 font-medium'
+                  : 'text-gray-700 hover:bg-gray-100',
+              ].join(' ')}
+            >
+              <span className="truncate">{t.name}</span>
+            </button>
+          ))
+        )}
       </CollapsibleSection>
 
       {/* Channels filter */}

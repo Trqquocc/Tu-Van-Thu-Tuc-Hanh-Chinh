@@ -9,10 +9,15 @@ from sqlalchemy.orm import selectinload
 
 from app.database import get_db
 from app.models.agent import Agent
+from app.models.agent_team import AgentTeam
 from app.models.conversation import Conversation
 from app.schemas.conversation import ConversationDetailResponse, ConversationResponse
 from app.services.auth import get_current_agent
 from app.services.conversation import get_conversation_with_messages, list_conversations
+from app.services.team_scope import (
+    agent_team_ids,
+    conversation_broadcast_target_ids,
+)
 from app.ws.manager import manager
 
 router = APIRouter()
@@ -22,13 +27,34 @@ class TopicRequest(BaseModel):
     topic: str
 
 
+class AssignTeamRequest(BaseModel):
+    team_id: UUID | None = None  # None → unassign team
+
+
+async def _scoped_broadcast(db, conv_team_id, payload: dict) -> None:
+    """Broadcast ``payload`` only to agents who should see the conversation.
+
+    When the conversation has a team, send to team members + admins; otherwise
+    use the open broadcast (backwards compatible with untenanted conversations).
+    """
+    targets = await conversation_broadcast_target_ids(db, conv_team_id)
+    if targets is None:
+        await manager.broadcast_to_agents(payload)
+    else:
+        await manager.broadcast_to_agent_ids(targets, payload)
+
+
 @router.get("", response_model=list[ConversationResponse])
 async def get_conversations(
     status_filter: str | None = Query(None, alias="status"),
     agent: Agent = Depends(get_current_agent),
     db: AsyncSession = Depends(get_db),
 ):
-    items = await list_conversations(db, status_filter=status_filter)
+    # Admins see everything. Regular agents are scoped to their teams + any
+    # conversation not assigned to any team (unassigned pool stays visible to
+    # preserve backward compatibility with pre-Teams conversations).
+    visible = None if agent.role == "admin" else await agent_team_ids(db, agent.id)
+    items = await list_conversations(db, status_filter=status_filter, visible_team_ids=visible)
     return items
 
 
@@ -55,6 +81,8 @@ async def get_conversation(
         "visitor_id": conv.visitor_id,
         "assigned_agent_id": conv.assigned_agent_id,
         "assigned_agent_name": conv.assigned_agent.full_name if conv.assigned_agent else None,
+        "assigned_team_id": str(conv.assigned_team_id) if conv.assigned_team_id else None,
+        "assigned_team_name": conv.assigned_team.name if conv.assigned_team else None,
         "status": conv.status,
         "source": conv.source or "web",
         "topic": conv.topic,
@@ -136,7 +164,7 @@ async def assign_conversation(
         "type": "status_change",
         "status": "agent",
     })
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv.assigned_team_id, {
         "type": "conversation_updated",
         "conversation_id": str(conversation_id),
         "status": "agent",
@@ -145,6 +173,63 @@ async def assign_conversation(
     })
 
     return {"message": "Đã phân công hội thoại", "assigned_agent_name": target_agent.full_name}
+
+
+@router.patch("/{conversation_id}/assign-team")
+async def assign_conversation_team(
+    conversation_id: UUID,
+    body: AssignTeamRequest,
+    agent: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    """Assign the conversation to a team (or ``null`` to unassign).
+
+    Broadcasts to the previous team + the new team + admins so every side
+    updates its list in real time (previous members must lose the row).
+    """
+    r = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    conv = r.scalar_one_or_none()
+    if not conv:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+
+    previous_team_id = conv.assigned_team_id
+    new_team_name: str | None = None
+    if body.team_id is not None:
+        tr = await db.execute(select(AgentTeam).where(AgentTeam.id == body.team_id))
+        team = tr.scalar_one_or_none()
+        if not team:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        conv.assigned_team_id = team.id
+        new_team_name = team.name
+    else:
+        conv.assigned_team_id = None
+
+    await db.commit()
+
+    payload = {
+        "type": "conversation_updated",
+        "conversation_id": str(conversation_id),
+        "assigned_team_id": str(conv.assigned_team_id) if conv.assigned_team_id else None,
+        "assigned_team_name": new_team_name,
+    }
+    # Notify the new audience
+    await _scoped_broadcast(db, conv.assigned_team_id, payload)
+    # Notify the previous audience so removed members drop the row; skip when
+    # membership didn't actually change or when it was already unassigned.
+    if previous_team_id and previous_team_id != conv.assigned_team_id:
+        removal = {
+            "type": "conversation_deleted",
+            "conversation_id": str(conversation_id),
+            "reason": "team_reassigned",
+        }
+        prev_targets = await conversation_broadcast_target_ids(db, previous_team_id)
+        if prev_targets is not None:
+            await manager.broadcast_to_agent_ids(prev_targets, removal)
+
+    return {
+        "assigned_team_id": str(conv.assigned_team_id) if conv.assigned_team_id else None,
+        "assigned_team_name": new_team_name,
+    }
 
 
 @router.patch("/{conversation_id}/return-to-bot")
@@ -168,7 +253,7 @@ async def return_to_bot(
     conv = result.scalar_one()
 
     await manager.send_to_visitor(conv.visitor.session_id, {"type": "status_change", "status": "bot"})
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv.assigned_team_id, {
         "type": "conversation_updated",
         "conversation_id": str(conversation_id),
         "status": "bot",
@@ -200,7 +285,7 @@ async def close_conversation(
     conv = result.scalar_one()
 
     await manager.send_to_visitor(conv.visitor.session_id, {"type": "status_change", "status": "closed"})
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv.assigned_team_id, {
         "type": "conversation_updated",
         "conversation_id": str(conversation_id),
         "status": "closed",
@@ -230,7 +315,7 @@ async def mark_spam(
     )
     conv = result.scalar_one()
 
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv.assigned_team_id, {
         "type": "conversation_updated",
         "conversation_id": str(conversation_id),
         "status": "spam",
@@ -258,7 +343,7 @@ async def unmark_spam(
     conv.status = "bot"
     await db.commit()
 
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv.assigned_team_id, {
         "type": "conversation_updated",
         "conversation_id": str(conversation_id),
         "status": "bot",
@@ -286,7 +371,7 @@ async def reopen_conversation(
     conv.assigned_agent_id = None
     await db.commit()
 
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv.assigned_team_id, {
         "type": "conversation_updated",
         "conversation_id": str(conversation_id),
         "status": "bot",
@@ -309,6 +394,9 @@ async def delete_conversation(
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
 
+    # Capture team id BEFORE deletion so we know who to notify
+    conv_team_id = conv.assigned_team_id
+
     # Delete messages first
     from app.models.message import Message
     await db.execute(select(Message).where(Message.conversation_id == conversation_id))
@@ -317,7 +405,7 @@ async def delete_conversation(
     await db.execute(delete(Conversation).where(Conversation.id == conversation_id))
     await db.commit()
 
-    await manager.broadcast_to_agents({
+    await _scoped_broadcast(db, conv_team_id, {
         "type": "conversation_deleted",
         "conversation_id": str(conversation_id),
     })

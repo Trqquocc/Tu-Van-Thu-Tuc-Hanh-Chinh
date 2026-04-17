@@ -8,7 +8,17 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.database import async_session
 from app.services.auth import decode_token
 from app.services.conversation import save_message
+from app.services.team_scope import conversation_broadcast_target_ids
 from app.ws.manager import manager
+
+
+async def _broadcast_for_conversation(db, conv_team_id, data: dict) -> None:
+    """Send ``data`` to agents scoped to the conversation's team (or all)."""
+    targets = await conversation_broadcast_target_ids(db, conv_team_id)
+    if targets is None:
+        await manager.broadcast_to_agents(data)
+    else:
+        await manager.broadcast_to_agent_ids(targets, data)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -72,8 +82,8 @@ async def websocket_agent(ws: WebSocket, token: str = ""):
                                 "type": "status_change",
                                 "status": "agent",
                             })
-                        # Notify all agents about conversation status change
-                        await manager.broadcast_to_agents({
+                        # Notify agents scoped to the conversation's team
+                        await _broadcast_for_conversation(db, conv.assigned_team_id, {
                             "type": "conversation_updated",
                             "conversation_id": str(conv_id),
                             "status": "agent",
@@ -163,18 +173,23 @@ async def websocket_agent(ws: WebSocket, token: str = ""):
                     if _row:
                         agent_name = _row
 
-                # Broadcast to other agents
-                await manager.broadcast_to_agents({
-                    "type": "new_message",
-                    "conversation_id": conv_id,
-                    "message": {
-                        "id": str(msg.id),
-                        "sender_type": "agent",
-                        "sender_name": agent_name,
-                        "content": content,
-                        "created_at": str(msg.created_at),
-                    },
-                })
+                # Broadcast to agents scoped to the conversation's team
+                async with async_session() as db_bcast:
+                    await _broadcast_for_conversation(
+                        db_bcast,
+                        conv.assigned_team_id if conv else None,
+                        {
+                            "type": "new_message",
+                            "conversation_id": conv_id,
+                            "message": {
+                                "id": str(msg.id),
+                                "sender_type": "agent",
+                                "sender_name": agent_name,
+                                "content": content,
+                                "created_at": str(msg.created_at),
+                            },
+                        },
+                    )
 
     except WebSocketDisconnect:
         manager.disconnect_agent(agent_id_str)
