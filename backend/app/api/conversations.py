@@ -50,11 +50,11 @@ async def get_conversations(
     agent: Agent = Depends(get_current_agent),
     db: AsyncSession = Depends(get_db),
 ):
-    # Admins see everything. Regular agents are scoped to their teams + any
-    # conversation not assigned to any team (unassigned pool stays visible to
-    # preserve backward compatibility with pre-Teams conversations).
-    visible = None if agent.role == "admin" else await agent_team_ids(db, agent.id)
-    items = await list_conversations(db, status_filter=status_filter, visible_team_ids=visible)
+    # Team-scoped visibility temporarily disabled — everyone sees all
+    # conversations until the Teams feature is re-enabled (see
+    # frontend/src/config/feature-flags.ts TEAMS_ENABLED).
+    _ = agent  # kept for future re-scoping
+    items = await list_conversations(db, status_filter=status_filter, visible_team_ids=None)
     return items
 
 

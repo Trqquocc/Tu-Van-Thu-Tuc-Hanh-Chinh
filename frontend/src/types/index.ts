@@ -48,8 +48,17 @@ export interface AgentTeamMember {
   joined_at: string | null;
 }
 
+export interface AgentTeamChannel {
+  id: string;
+  channel_id: string;
+  channel_name: string;
+  header_title: string;
+  is_active: boolean;
+}
+
 export interface AgentTeamDetail extends AgentTeam {
   members: AgentTeamMember[];
+  channels: AgentTeamChannel[];
 }
 
 export type VisitorType = 'guest' | 'lead' | 'customer';

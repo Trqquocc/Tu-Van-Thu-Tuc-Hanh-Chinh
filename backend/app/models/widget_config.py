@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy import Boolean, Column, DateTime, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.orm import relationship
 
 from app.models.base import Base
 
@@ -48,4 +49,11 @@ class WidgetConfig(Base):
     platforms_enabled = Column(
         JSONB,
         default=lambda: {"web": True, "facebook": False, "zalo": False},
+    )
+
+    team_links = relationship(
+        "ChannelTeam",
+        back_populates="channel",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )

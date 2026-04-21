@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../contexts/auth-context';
 import { useWebSocket } from '../hooks/use-websocket';
 import SidebarAssigneeSection from './sidebar-assignee-section';
+import { TEAMS_ENABLED } from '../config/feature-flags';
 
 interface NavItem {
   label: string;
@@ -30,7 +31,9 @@ const WORK_ITEMS: NavItem[] = [
   { label: 'Khách hàng', path: '/customers', icon: Users },
   { label: 'Báo cáo', path: '/reports', icon: BarChart3 },
   { label: 'Nhân viên', path: '/agents', icon: UserCog, adminOnly: true },
-  { label: 'Nhóm', path: '/teams', icon: UsersRound, adminOnly: true },
+  ...(TEAMS_ENABLED
+    ? [{ label: 'Nhóm', path: '/teams', icon: UsersRound, adminOnly: true } as NavItem]
+    : []),
 ];
 
 const TOOL_ITEMS: NavItem[] = [

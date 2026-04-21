@@ -82,6 +82,16 @@ export default function TeamsPage() {
     await Promise.all([refreshList(), refreshDetail(id)]);
   }
 
+  async function handleAddChannels(id: string, channelIds: string[]) {
+    await teamsApi.addChannels(id, channelIds);
+    await refreshDetail(id);
+  }
+
+  async function handleRemoveChannel(id: string, channelId: string) {
+    await teamsApi.removeChannel(id, channelId);
+    await refreshDetail(id);
+  }
+
   return (
     <div className="flex h-full">
       {/* Left panel: teams list */}
@@ -124,6 +134,8 @@ export default function TeamsPage() {
             onDelete={handleDelete}
             onAddMembers={handleAddMembers}
             onRemoveMember={handleRemoveMember}
+            onAddChannels={handleAddChannels}
+            onRemoveChannel={handleRemoveChannel}
           />
         ) : (
           <div className="flex items-center justify-center h-full text-gray-400 text-sm">

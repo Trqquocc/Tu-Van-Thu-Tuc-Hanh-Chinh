@@ -17,7 +17,10 @@ from app.services.channels.base import InboundMessage
 from app.services.channels.dispatcher import dispatcher
 from app.services.channels.profile_sync import sync_new_visitor
 from app.services.conversation import save_message
-from app.services.team_scope import conversation_broadcast_target_ids
+from app.services.team_scope import (
+    conversation_broadcast_target_ids,
+    resolve_auto_assigned_team,
+)
 from app.ws.manager import manager
 
 logger = logging.getLogger(__name__)
@@ -55,6 +58,7 @@ async def _get_or_create_conversation(db, visitor: Visitor, integration: Channel
     conv = r.scalar_one_or_none()
     if conv:
         return conv, False
+    # Auto-assign to team disabled while Teams feature is hidden.
     conv = Conversation(
         visitor_id=visitor.id,
         status="bot",

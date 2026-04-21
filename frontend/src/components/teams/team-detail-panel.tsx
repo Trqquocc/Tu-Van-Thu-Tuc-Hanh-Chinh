@@ -1,9 +1,10 @@
 // Right-pane details for the selected team: metadata, rename/delete, members.
 import { useState } from 'react';
-import { Pencil, Trash2, UserPlus, X } from 'lucide-react';
+import { Hash, Pencil, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import type { AgentTeamDetail } from '../../types';
 import TeamCreateDialog from './team-create-dialog';
 import TeamMemberPicker from './team-member-picker';
+import TeamChannelPicker from './team-channel-picker';
 
 interface Props {
   team: AgentTeamDetail;
@@ -12,6 +13,8 @@ interface Props {
   onDelete: (id: string) => Promise<void>;
   onAddMembers: (id: string, agentIds: string[]) => Promise<void>;
   onRemoveMember: (id: string, agentId: string) => Promise<void>;
+  onAddChannels: (id: string, channelIds: string[]) => Promise<void>;
+  onRemoveChannel: (id: string, channelId: string) => Promise<void>;
 }
 
 function getInitials(name: string): string {
@@ -25,9 +28,12 @@ export default function TeamDetailPanel({
   onDelete,
   onAddMembers,
   onRemoveMember,
+  onAddChannels,
+  onRemoveChannel,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [showChannelPicker, setShowChannelPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   async function handleDelete() {
@@ -121,6 +127,70 @@ export default function TeamDetailPanel({
           </ul>
         )}
       </div>
+
+      {/* Channels */}
+      <div className="bg-white rounded-xl border border-gray-100 p-5">
+        <div className="flex items-center justify-between mb-1">
+          <h2 className="text-sm font-bold text-gray-900">Kênh phụ trách</h2>
+          <button
+            onClick={() => setShowChannelPicker(true)}
+            className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-medium"
+          >
+            <Plus size={13} />
+            Gán kênh
+          </button>
+        </div>
+        <p className="text-[11px] text-gray-400 mb-3">
+          Hội thoại mới từ kênh có <em>đúng một nhóm</em> sẽ tự gán cho nhóm đó.
+          Nếu kênh có nhiều nhóm, admin cần phân công thủ công.
+        </p>
+
+        {team.channels.length === 0 ? (
+          <div className="text-xs text-gray-400 italic py-3">
+            Chưa có kênh nào. Nhóm sẽ không tự nhận hội thoại mới.
+          </div>
+        ) : (
+          <ul className="divide-y divide-gray-100">
+            {team.channels.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 py-2.5 group">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-700 flex-shrink-0">
+                  <Hash size={14} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm text-gray-900 truncate">
+                    {c.channel_name}
+                    {!c.is_active && (
+                      <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                        Tắt
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-gray-500 truncate">{c.header_title}</div>
+                </div>
+                <button
+                  onClick={() => onRemoveChannel(team.id, c.channel_id)}
+                  className="opacity-0 group-hover:opacity-100 p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
+                  title="Gỡ kênh khỏi nhóm"
+                >
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Channel picker */}
+      {showChannelPicker && (
+        <TeamChannelPicker
+          existingChannelIds={team.channels.map((c) => c.channel_id)}
+          onClose={() => setShowChannelPicker(false)}
+          onSubmit={async (ids) => {
+            await onAddChannels(team.id, ids);
+            setShowChannelPicker(false);
+          }}
+        />
+      )}
 
       {/* Rename dialog */}
       {editing && (

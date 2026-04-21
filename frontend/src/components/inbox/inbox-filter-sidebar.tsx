@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import AddItemForm, { ColoredItem } from './inbox-filter-add-item-form';
+import { TEAMS_ENABLED } from '../../config/feature-flags';
 
 export type StatusTab = 'open' | 'closed' | 'spam';
 export type AssigneeFilter = 'all' | 'unassigned' | 'me';
@@ -257,6 +258,7 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
       </CollapsibleSection>
 
       {/* Team filter */}
+      {TEAMS_ENABLED && (
       <CollapsibleSection title="Nhóm" defaultOpen={false}>
         <button
           onClick={() => onChange({ ...filters, team: null })}
@@ -297,6 +299,7 @@ export default function InboxFilterSidebar({ filters, onChange, totalCount, unas
           ))
         )}
       </CollapsibleSection>
+      )}
 
       {/* Channels filter */}
       <CollapsibleSection title="Kênh" defaultOpen={false}>

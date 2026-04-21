@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent import Agent
 from app.models.agent_team import AgentTeamMember
+from app.models.channel_team import ChannelTeam
 
 
 async def agent_team_ids(db: AsyncSession, agent_id: UUID) -> list[UUID]:
@@ -35,6 +36,31 @@ async def admin_agent_ids(db: AsyncSession) -> list[UUID]:
         select(Agent.id).where(Agent.role == "admin", Agent.is_active.is_(True))
     )
     return [row[0] for row in r.all()]
+
+
+async def channel_team_ids(db: AsyncSession, channel_id: UUID) -> list[UUID]:
+    """Return the team IDs linked to the given channel (may be empty)."""
+    r = await db.execute(
+        select(ChannelTeam.team_id).where(ChannelTeam.channel_id == channel_id)
+    )
+    return [row[0] for row in r.all()]
+
+
+async def resolve_auto_assigned_team(
+    db: AsyncSession, channel_id: UUID | None
+) -> UUID | None:
+    """Pick the team to auto-assign for a new conversation on ``channel_id``.
+
+    - No channel or no team linked → None (unassigned, visible to everyone).
+    - Exactly one team linked → that team's id.
+    - Multiple teams linked → None (ambiguous, admin must route manually).
+    """
+    if channel_id is None:
+        return None
+    team_ids = await channel_team_ids(db, channel_id)
+    if len(team_ids) == 1:
+        return team_ids[0]
+    return None
 
 
 async def conversation_broadcast_target_ids(

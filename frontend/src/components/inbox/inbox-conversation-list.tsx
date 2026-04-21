@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Search, Plus } from 'lucide-react';
 import { Conversation } from '../../types';
+import { TEAMS_ENABLED } from '../../config/feature-flags';
 
 // Semantic customer label colors (auto-assigned by backend based on message content).
 // Staff can remove wrong labels via the customer profile panel.
@@ -199,7 +200,7 @@ export default function InboxConversationList({ conversations, selectedId, onSel
                       <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 ${badge.cls}`}>
                         {badge.label}
                       </span>
-                      {conv.assigned_team_name && (
+                      {TEAMS_ENABLED && conv.assigned_team_name && (
                         <span
                           className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 truncate"
                           title={`Nhóm: ${conv.assigned_team_name}`}

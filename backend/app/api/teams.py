@@ -14,6 +14,8 @@ from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.models.agent import Agent
 from app.models.agent_team import AgentTeam, AgentTeamMember
+from app.models.channel_team import ChannelTeam
+from app.models.widget_config import WidgetConfig
 from app.services.auth import get_current_agent, require_admin
 
 router = APIRouter()
@@ -38,6 +40,10 @@ class TeamMembersRequest(BaseModel):
     agent_ids: list[UUID]
 
 
+class TeamChannelsRequest(BaseModel):
+    channel_ids: list[UUID]
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -51,6 +57,17 @@ def _serialize_team(team: AgentTeam, member_count: int) -> dict:
         "member_count": member_count,
         "created_at": team.created_at.isoformat() if team.created_at else None,
         "updated_at": team.updated_at.isoformat() if team.updated_at else None,
+    }
+
+
+def _serialize_channel(link: ChannelTeam) -> dict:
+    c = link.channel
+    return {
+        "id": str(link.id),
+        "channel_id": str(c.id),
+        "channel_name": c.channel_name,
+        "header_title": c.header_title,
+        "is_active": bool(c.is_active),
     }
 
 
@@ -124,7 +141,10 @@ async def get_team(
 ):
     r = await db.execute(
         select(AgentTeam)
-        .options(selectinload(AgentTeam.members).selectinload(AgentTeamMember.agent))
+        .options(
+            selectinload(AgentTeam.members).selectinload(AgentTeamMember.agent),
+            selectinload(AgentTeam.channel_links).selectinload(ChannelTeam.channel),
+        )
         .where(AgentTeam.id == team_id)
     )
     team = r.scalar_one_or_none()
@@ -134,6 +154,7 @@ async def get_team(
     return {
         **_serialize_team(team, len(team.members)),
         "members": [_serialize_member(m) for m in team.members],
+        "channels": [_serialize_channel(link) for link in team.channel_links],
     }
 
 
@@ -247,3 +268,65 @@ async def remove_team_member(
     await db.delete(member)
     await db.commit()
     return {"message": "Đã xóa thành viên"}
+
+
+# ---------------------------------------------------------------------------
+# Channel (kênh) linkage — a team can be responsible for multiple channels
+# ---------------------------------------------------------------------------
+
+
+@router.post("/{team_id}/channels", status_code=201)
+async def add_team_channels(
+    team_id: UUID,
+    body: TeamChannelsRequest,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    # Validate team
+    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    if not r.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+
+    if not body.channel_ids:
+        return {"added": 0}
+
+    # Only link channels that actually exist
+    cr = await db.execute(select(WidgetConfig.id).where(WidgetConfig.id.in_(body.channel_ids)))
+    valid_ids = {row[0] for row in cr.all()}
+
+    # Skip already-linked channels
+    existing_r = await db.execute(
+        select(ChannelTeam.channel_id).where(
+            ChannelTeam.team_id == team_id,
+            ChannelTeam.channel_id.in_(valid_ids),
+        )
+    )
+    existing_ids = {row[0] for row in existing_r.all()}
+    to_add = valid_ids - existing_ids
+
+    for cid in to_add:
+        db.add(ChannelTeam(team_id=team_id, channel_id=cid))
+    await db.commit()
+
+    return {"added": len(to_add), "skipped": len(body.channel_ids) - len(to_add)}
+
+
+@router.delete("/{team_id}/channels/{channel_id}")
+async def remove_team_channel(
+    team_id: UUID,
+    channel_id: UUID,
+    _admin: Agent = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    r = await db.execute(
+        select(ChannelTeam).where(
+            ChannelTeam.team_id == team_id,
+            ChannelTeam.channel_id == channel_id,
+        )
+    )
+    link = r.scalar_one_or_none()
+    if not link:
+        raise HTTPException(status_code=404, detail="Kênh không thuộc nhóm")
+    await db.delete(link)
+    await db.commit()
+    return {"message": "Đã gỡ kênh khỏi nhóm"}

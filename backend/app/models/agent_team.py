@@ -32,6 +32,12 @@ class AgentTeam(Base, TimestampMixin):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    channel_links = relationship(
+        "ChannelTeam",
+        back_populates="team",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class AgentTeamMember(Base):

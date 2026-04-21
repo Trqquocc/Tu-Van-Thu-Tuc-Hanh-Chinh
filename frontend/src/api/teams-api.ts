@@ -32,6 +32,16 @@ const teamsApi = {
 
   removeMember: (id: string, agentId: string) =>
     apiClient.delete(`/teams/${id}/members/${agentId}`).then((r) => r.data),
+
+  addChannels: (id: string, channelIds: string[]) =>
+    apiClient
+      .post<{ added: number; skipped: number }>(`/teams/${id}/channels`, {
+        channel_ids: channelIds,
+      })
+      .then((r) => r.data),
+
+  removeChannel: (id: string, channelId: string) =>
+    apiClient.delete(`/teams/${id}/channels/${channelId}`).then((r) => r.data),
 };
 
 export default teamsApi;

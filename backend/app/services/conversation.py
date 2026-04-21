@@ -31,6 +31,7 @@ async def get_or_create_conversation(
     )
     conv = result.scalar_one_or_none()
     if not conv:
+        # Auto-assign to team disabled while Teams feature is hidden.
         conv = Conversation(
             visitor_id=visitor.id,
             status="bot",

@@ -11,6 +11,7 @@ import InboxFilterSidebar, {
   DEFAULT_TOPICS,
 } from '../components/inbox/inbox-filter-sidebar';
 import teamsApi from '../api/teams-api';
+import { TEAMS_ENABLED } from '../config/feature-flags';
 import { ColoredItem } from '../components/inbox/inbox-filter-add-item-form';
 import InboxConversationList from '../components/inbox/inbox-conversation-list';
 import InboxChatArea from '../components/inbox/inbox-chat-area';
@@ -61,10 +62,12 @@ export default function InboxPage() {
       .then((res) => setChannels(res.data))
       .catch(() => { /* non-critical */ });
 
-    teamsApi
-      .list()
-      .then((rows) => setTeams(rows.map((t) => ({ id: t.id, name: t.name }))))
-      .catch(() => { /* non-critical — empty team filter is OK */ });
+    if (TEAMS_ENABLED) {
+      teamsApi
+        .list()
+        .then((rows) => setTeams(rows.map((t) => ({ id: t.id, name: t.name }))))
+        .catch(() => { /* non-critical — empty team filter is OK */ });
+    }
   }, []);
 
   // Handle WebSocket: new message updates list metadata
