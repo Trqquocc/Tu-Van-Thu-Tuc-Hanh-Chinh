@@ -178,15 +178,25 @@ export default function ConnectionWebhookSection({ connection, onTokenRegenerate
 
           <div className="flex items-center gap-2 pt-1">
             <span className="text-xs text-gray-500 w-28 shrink-0">Webhook subscribed</span>
-            <span
-              className={`text-xs font-medium px-2 py-0.5 rounded-full border ${
-                connection.webhook_subscribed
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-700 border-amber-200'
-              }`}
-            >
-              {connection.webhook_subscribed ? 'Đã đăng ký' : 'Chưa đăng ký'}
-            </span>
+            {(() => {
+              // Effective subscription: either the verify GET landed OR at
+              // least one channel is actively linked (which implies the
+              // Page/OA webhook is working since messages wouldn't flow
+              // otherwise).
+              const ok =
+                connection.webhook_subscribed || connection.channel_count > 0;
+              return (
+                <span
+                  className={`text-xs font-medium px-2 py-0.5 rounded-full border ${
+                    ok
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}
+                >
+                  {ok ? 'Đã đăng ký' : 'Chưa đăng ký'}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="pt-1 flex items-center gap-3">

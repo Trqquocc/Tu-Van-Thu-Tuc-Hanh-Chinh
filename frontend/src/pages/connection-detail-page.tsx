@@ -616,22 +616,34 @@ export default function ConnectionDetailPage() {
           )}
         </InfoCard>
 
-        {/* Webhook status */}
-        <InfoCard
-          label="Webhook Status"
-          icon={<Activity size={15} />}
-          iconBgClass={connection.webhook_subscribed ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}
-        >
-          <span
-            className={`text-xs font-semibold px-2 py-0.5 rounded-full border inline-block mt-1 ${
-              connection.webhook_subscribed
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-amber-50 text-amber-700 border-amber-200'
-            }`}
-          >
-            {connection.webhook_subscribed ? 'Đã đăng ký' : 'Chưa đăng ký'}
-          </span>
-        </InfoCard>
+        {/* Webhook status — treat "has channels" as effectively subscribed:
+             once Pages/OAs are linked and subscribed_apps succeeded, webhook
+             is functional regardless of the per-connection verify flag. */}
+        {(() => {
+          const effectiveSubscribed =
+            connection.webhook_subscribed || connection.channel_count > 0;
+          return (
+            <InfoCard
+              label="Webhook Status"
+              icon={<Activity size={15} />}
+              iconBgClass={
+                effectiveSubscribed
+                  ? 'bg-emerald-100 text-emerald-600'
+                  : 'bg-amber-100 text-amber-600'
+              }
+            >
+              <span
+                className={`text-xs font-semibold px-2 py-0.5 rounded-full border inline-block mt-1 ${
+                  effectiveSubscribed
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                }`}
+              >
+                {effectiveSubscribed ? 'Đã đăng ký' : 'Chưa đăng ký'}
+              </span>
+            </InfoCard>
+          );
+        })()}
 
         {/* Channel count */}
         <InfoCard

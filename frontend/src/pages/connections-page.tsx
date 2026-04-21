@@ -69,9 +69,25 @@ function formatDate(iso: string | null) {
 
 // ---------- Sub-components ----------
 
-/** Animated green dot + label for webhook subscription status */
-function WebhookStatus({ subscribed }: { subscribed: boolean }) {
-  if (subscribed) {
+/** Animated green dot + label for webhook subscription status.
+ *
+ * For Facebook, webhook is registered at the App (Connection) level and
+ * inbound events won't arrive unless it's active. However, the
+ * ``webhook_subscribed`` flag only flips to ``true`` after Facebook issues
+ * the first GET verification on our webhook endpoint. Once Pages are
+ * successfully linked via OAuth + subscribed_apps, messages flow regardless.
+ * Treat any connection that already has at least one linked channel as
+ * effectively subscribed so the UI stops nagging admins about an already-
+ * working connection.
+ */
+function WebhookStatus({
+  subscribed,
+  hasChannels,
+}: {
+  subscribed: boolean;
+  hasChannels: boolean;
+}) {
+  if (subscribed || hasChannels) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
         <span className="relative flex h-2 w-2">
@@ -228,7 +244,10 @@ function ConnectionCard({
           <span className="w-px h-3 bg-gray-200" />
 
           {/* Webhook status */}
-          <WebhookStatus subscribed={connection.webhook_subscribed} />
+          <WebhookStatus
+            subscribed={connection.webhook_subscribed}
+            hasChannels={connection.channel_count > 0}
+          />
         </div>
 
         {/* Created date */}
