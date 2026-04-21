@@ -65,6 +65,9 @@ class CozeService:
         if conversation_id:
             body["conversation_id"] = conversation_id
 
+        # Track stream progress across the try/except boundary so the error
+        # handler below knows whether any content already reached the caller.
+        yielded_count = 0
         try:
             async with httpx.AsyncClient() as client:
                 async with client.stream(
@@ -76,7 +79,6 @@ class CozeService:
                 ) as resp:
                     resp.raise_for_status()
                     event_count = 0
-                    yielded_count = 0
                     async for line in resp.aiter_lines():
                         if not line.startswith("data:"):
                             continue
@@ -116,7 +118,12 @@ class CozeService:
                         )
         except Exception:
             logger.exception("Lỗi gọi Coze chat stream")
-            yield "Xin lỗi, đã xảy ra lỗi khi xử lý yêu cầu của bạn. Vui lòng thử lại sau."
+            # Only emit the user-facing apology when nothing was streamed
+            # yet. Otherwise appending it would concatenate onto a partial
+            # reply, producing ugly output like "...hôm nay?Xin lỗi, đã xảy
+            # ra lỗi..." for errors that happen at stream-end cleanup.
+            if yielded_count == 0:
+                yield "Xin lỗi, đã xảy ra lỗi khi xử lý yêu cầu của bạn. Vui lòng thử lại sau."
 
     async def chat_sync(
         self, message: str, user_id: str, conversation_id: str | None = None
@@ -132,24 +139,17 @@ def _extract_content(event: dict) -> str:
     """Extract text content from a Coze SSE event dict.
 
     Handles both legacy v1 format and v3 delta format.
+
+    IMPORTANT order: v3 ``event`` key must be checked BEFORE legacy ``type``
+    key because v3 ``conversation.message.completed`` events often carry
+    ``type=answer`` with the fully-assembled text — if that matched first we
+    would append the whole reply on top of the already-streamed deltas,
+    producing a visible duplicate in the final message.
     """
-    # Legacy format: {"type": "answer", "content": "..."}
-    if event.get("type") == "answer":
-        return event.get("content", "")
+    v3_event = event.get("event")
 
-    # v3 delta format: {"event": "conversation.message.delta", "data": {"content": "..."}}
-    if event.get("event") == "conversation.message.delta":
-        data = event.get("data", {})
-        # data may be a dict or a JSON string
-        if isinstance(data, str):
-            try:
-                data = json.loads(data)
-            except json.JSONDecodeError:
-                return ""
-        return data.get("content", "")
-
-    # v3 message completed event — skip, content already streamed via delta
-    if event.get("event") in (
+    # v3 terminal / housekeeping events — deltas already delivered content.
+    if v3_event in (
         "conversation.message.completed",
         "conversation.chat.completed",
         "conversation.chat.created",
@@ -158,8 +158,21 @@ def _extract_content(event: dict) -> str:
     ):
         return ""
 
-    # Unknown event — log at debug level for diagnosis
-    logger.debug("Coze event không xử lý: event=%s type=%s", event.get("event"), event.get("type"))
+    # v3 delta format: {"event": "conversation.message.delta", "data": {"content": "..."}}
+    if v3_event == "conversation.message.delta":
+        data = event.get("data", {})
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except json.JSONDecodeError:
+                return ""
+        return data.get("content", "")
+
+    # Legacy v1 format: {"type": "answer", "content": "..."} (only when no v3 event key)
+    if v3_event is None and event.get("type") == "answer":
+        return event.get("content", "")
+
+    logger.debug("Coze event không xử lý: event=%s type=%s", v3_event, event.get("type"))
     return ""
 
 
