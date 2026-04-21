@@ -1,5 +1,6 @@
 import { Bot } from 'lucide-react';
 import { Message } from '../../types';
+import InboxMessageMarkdown from './inbox-message-markdown';
 
 function formatTime(isoString: string): string {
   const date = new Date(isoString);
@@ -49,7 +50,10 @@ export default function InboxMessageBubble({ message }: { message: Message }) {
               : 'bg-blue-50 text-gray-800 border border-blue-100 rounded-tl-sm',
           ].join(' ')}
         >
-          {message.content}
+          <InboxMessageMarkdown
+            content={message.content}
+            variant={isAgent ? 'agent' : isBot ? 'bot' : 'visitor'}
+          />
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '../types';
+import { MessageMarkdown } from './MessageMarkdown';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -142,11 +143,13 @@ function MessageBubble({ msg, themeColor }: BubbleProps) {
             fontSize: '14px',
             lineHeight: '1.55',
             wordBreak: 'break-word',
-            whiteSpace: 'pre-wrap',
+            // Visitor text should preserve its exact spacing; bot/agent
+            // Markdown handles its own whitespace via rendered elements.
+            whiteSpace: isVisitor ? 'pre-wrap' : 'normal',
             boxShadow: isVisitor ? 'none' : '0 1px 2px rgba(0,0,0,0.06)',
           }}
         >
-          {msg.content}
+          <MessageMarkdown content={msg.content} isVisitor={isVisitor} />
           {msg.isStreaming && (
             <span
               style={{
