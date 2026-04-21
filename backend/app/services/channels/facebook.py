@@ -4,6 +4,7 @@ Docs:
 - Send API: https://developers.facebook.com/docs/messenger-platform/send-messages
 - Webhook: https://developers.facebook.com/docs/messenger-platform/webhooks
 """
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -13,6 +14,7 @@ import httpx
 
 from app.services.channels.base import ChannelAdapter, InboundMessage, ProfileDTO, TokenRefreshResult
 from app.services.channels.crypto import decrypt
+from app.services.channels.message_formatter import format_for_facebook
 
 logger = logging.getLogger(__name__)
 
@@ -52,22 +54,38 @@ class FacebookAdapter(ChannelAdapter):
         return out
 
     async def send_message(self, integration, recipient_id: str, text: str) -> None:
+        """Send ``text`` to ``recipient_id``, formatted + chunked for Messenger.
+
+        Messenger caps a single send at ~2000 chars; longer replies are
+        split on paragraph boundaries by ``format_for_facebook``. Inserting a
+        small delay between chunks prevents Messenger from coalescing them
+        or delivering them out of order.
+        """
+        chunks = format_for_facebook(text)
+        if not chunks:
+            return
         token = decrypt(integration.access_token_enc)
         logger.info(
-            "FB send_message: page=%s recipient=%s text_len=%d token_prefix=%s",
-            integration.external_id, recipient_id, len(text), token[:12] + "...",
+            "FB send_message: page=%s recipient=%s chunks=%d token_prefix=%s",
+            integration.external_id, recipient_id, len(chunks), token[:12] + "...",
         )
         async with httpx.AsyncClient(timeout=10) as cli:
-            r = await cli.post(
-                f"{GRAPH}/me/messages",
-                params={"access_token": token},
-                json={"recipient": {"id": recipient_id}, "message": {"text": text}},
-            )
-            if r.status_code >= 400:
-                logger.error("FB send failed %s: %s", r.status_code, r.text)
-                r.raise_for_status()
-            else:
-                logger.info("FB send OK: %s", r.status_code)
+            for i, chunk in enumerate(chunks):
+                if i > 0:
+                    await asyncio.sleep(0.6)
+                r = await cli.post(
+                    f"{GRAPH}/me/messages",
+                    params={"access_token": token},
+                    json={"recipient": {"id": recipient_id}, "message": {"text": chunk}},
+                )
+                if r.status_code >= 400:
+                    logger.error(
+                        "FB send chunk %d/%d failed %s: %s",
+                        i + 1, len(chunks), r.status_code, r.text,
+                    )
+                    r.raise_for_status()
+                else:
+                    logger.info("FB send chunk %d/%d OK: %s", i + 1, len(chunks), r.status_code)
 
     async def fetch_profile(self, integration, user_id: str) -> ProfileDTO:
         token = decrypt(integration.access_token_enc)

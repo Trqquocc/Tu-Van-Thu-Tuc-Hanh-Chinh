@@ -5,6 +5,7 @@ Docs:
 - Send: https://developers.zalo.me/docs/api/official-account-api/tin-nhan-cs/api-gui-tin-nhan
 - Profile: https://developers.zalo.me/docs/api/official-account-api/quan-ly-nguoi-quan-tam/api-thong-tin-nguoi-quan-tam
 """
+import asyncio
 import hashlib
 import hmac
 import json
@@ -15,6 +16,7 @@ import httpx
 
 from app.services.channels.base import ChannelAdapter, InboundMessage, ProfileDTO, TokenRefreshResult
 from app.services.channels.crypto import decrypt
+from app.services.channels.message_formatter import format_for_zalo
 
 logger = logging.getLogger(__name__)
 
@@ -66,17 +68,29 @@ class ZaloAdapter(ChannelAdapter):
         ]
 
     async def send_message(self, integration, recipient_id: str, text: str) -> None:
+        """Send ``text`` to ``recipient_id``, stripped to plain + chunked.
+
+        Zalo OA text messages accept no rich formatting and cap at ~2000
+        chars; ``format_for_zalo`` handles both. A brief delay between
+        chunks avoids Zalo rate-limits and keeps message order stable.
+        """
+        chunks = format_for_zalo(text)
+        if not chunks:
+            return
         token = decrypt(integration.access_token_enc)
         async with httpx.AsyncClient(timeout=10) as cli:
-            r = await cli.post(
-                f"{OPENAPI}/message/cs",
-                headers={"access_token": token, "Content-Type": "application/json"},
-                json={"recipient": {"user_id": recipient_id}, "message": {"text": text}},
-            )
-            data = r.json()
-            if data.get("error", 0) != 0:
-                logger.error("Zalo send error: %s", data)
-                raise RuntimeError(f"Zalo send error: {data}")
+            for i, chunk in enumerate(chunks):
+                if i > 0:
+                    await asyncio.sleep(0.6)
+                r = await cli.post(
+                    f"{OPENAPI}/message/cs",
+                    headers={"access_token": token, "Content-Type": "application/json"},
+                    json={"recipient": {"user_id": recipient_id}, "message": {"text": chunk}},
+                )
+                data = r.json()
+                if data.get("error", 0) != 0:
+                    logger.error("Zalo send chunk %d/%d error: %s", i + 1, len(chunks), data)
+                    raise RuntimeError(f"Zalo send error: {data}")
 
     async def fetch_profile(self, integration, user_id: str) -> ProfileDTO:
         token = decrypt(integration.access_token_enc)
