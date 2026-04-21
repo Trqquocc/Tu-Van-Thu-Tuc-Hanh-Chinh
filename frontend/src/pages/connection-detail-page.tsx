@@ -35,6 +35,7 @@ import {
   getConnectionIntegrations,
   getConnectionStats,
   deleteConnection,
+  updateIntegrationChannel,
   type Connection,
   type LinkedIntegration,
   type ConnectionStats,
@@ -194,14 +195,24 @@ function InfoCard({ icon, label, children, iconBgClass = 'bg-gray-100 text-gray-
 
 function IntegrationCard({
   item,
+  channels,
+  connectionId,
   onDisconnect,
   disconnecting,
+  onChannelChanged,
 }: {
   item: LinkedIntegration;
+  channels: WidgetConfig[];
+  connectionId: string;
   onDisconnect: (item: LinkedIntegration) => void;
   disconnecting: boolean;
+  onChannelChanged: () => void;
 }) {
   const navigate = useNavigate();
+  const [editingChannel, setEditingChannel] = useState(false);
+  const [draftChannelId, setDraftChannelId] = useState<string>(item.channel_id);
+  const [saving, setSaving] = useState(false);
+  const [chErr, setChErr] = useState<string | null>(null);
   const statusMeta =
     item.status === 'active'
       ? { label: 'Hoạt động', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
@@ -209,33 +220,105 @@ function IntegrationCard({
       ? { label: 'Cần kết nối lại', classes: 'bg-red-50 text-red-700 border-red-200' }
       : { label: item.status, classes: 'bg-gray-100 text-gray-500 border-gray-200' };
 
+  async function handleSaveChannel() {
+    if (draftChannelId === item.channel_id) {
+      setEditingChannel(false);
+      return;
+    }
+    setSaving(true);
+    setChErr(null);
+    try {
+      await updateIntegrationChannel(connectionId, item.integration_id, draftChannelId);
+      setEditingChannel(false);
+      onChannelChanged();
+    } catch (e: unknown) {
+      const err = e as { response?: { data?: { detail?: string } } };
+      setChErr(err?.response?.data?.detail || 'Đổi kênh thất bại');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
       {/* Header row */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
-          <button
-            onClick={() => navigate('/channels')}
-            className="text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1 truncate"
-          >
-            {item.channel_name || item.channel_id}
-            <ExternalLink size={11} className="shrink-0" />
-          </button>
-          <div className="mt-0.5 space-y-0.5">
-            <p className="text-xs font-medium text-gray-700 truncate">
-              {item.display_name || '—'}
-            </p>
-            <p className="text-[11px] font-mono text-gray-400 truncate">{item.external_id}</p>
-          </div>
+          {editingChannel ? (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-gray-600">Kênh liên kết</label>
+              <select
+                value={draftChannelId}
+                onChange={(e) => setDraftChannelId(e.target.value)}
+                className="w-full text-xs px-2 py-1.5 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {channels.map((ch) => (
+                  <option key={ch.id} value={ch.id ?? ''}>
+                    {ch.channel_name || ch.id}
+                  </option>
+                ))}
+              </select>
+              {chErr && <p className="text-[11px] text-red-600">{chErr}</p>}
+              <div className="flex gap-1.5">
+                <button
+                  onClick={handleSaveChannel}
+                  disabled={saving}
+                  className="flex-1 text-[11px] px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {saving ? 'Đang lưu…' : 'Lưu'}
+                </button>
+                <button
+                  onClick={() => {
+                    setEditingChannel(false);
+                    setDraftChannelId(item.channel_id);
+                    setChErr(null);
+                  }}
+                  disabled={saving}
+                  className="text-[11px] px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => navigate('/channels')}
+                className="text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1 truncate"
+              >
+                {item.channel_name || item.channel_id}
+                <ExternalLink size={11} className="shrink-0" />
+              </button>
+              {channels.length > 1 && (
+                <button
+                  onClick={() => setEditingChannel(true)}
+                  title="Đổi kênh liên kết"
+                  className="p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors"
+                >
+                  <Pencil size={11} />
+                </button>
+              )}
+            </div>
+          )}
+          {!editingChannel && (
+            <div className="mt-0.5 space-y-0.5">
+              <p className="text-xs font-medium text-gray-700 truncate">
+                {item.display_name || '—'}
+              </p>
+              <p className="text-[11px] font-mono text-gray-400 truncate">{item.external_id}</p>
+            </div>
+          )}
         </div>
-        <button
-          onClick={() => onDisconnect(item)}
-          disabled={disconnecting}
-          title="Ngắt kết nối"
-          className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 shrink-0"
-        >
-          <Unplug size={14} />
-        </button>
+        {!editingChannel && (
+          <button
+            onClick={() => onDisconnect(item)}
+            disabled={disconnecting}
+            title="Ngắt kết nối"
+            className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-40 shrink-0"
+          >
+            <Unplug size={14} />
+          </button>
+        )}
       </div>
 
       {/* Status + token row */}
@@ -277,10 +360,16 @@ function IntegrationCard({
 
 function LinkedIntegrationsSection({
   integrations,
+  channels,
+  connectionId,
   onDisconnected,
+  onChannelChanged,
 }: {
   integrations: LinkedIntegration[];
+  channels: WidgetConfig[];
+  connectionId: string;
   onDisconnected: () => void;
+  onChannelChanged: () => void;
 }) {
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
 
@@ -321,8 +410,11 @@ function LinkedIntegrationsSection({
         <IntegrationCard
           key={item.integration_id}
           item={item}
+          channels={channels}
+          connectionId={connectionId}
           onDisconnect={handleDisconnect}
           disconnecting={disconnectingId === item.integration_id}
+          onChannelChanged={onChannelChanged}
         />
       ))}
     </div>
@@ -666,23 +758,39 @@ export default function ConnectionDetailPage() {
         />
 
         <div className="space-y-3">
-          {/* Channel picker — shown only when multiple channels */}
-          {channels.length > 1 && (
+          {/* Channel picker — for linking a NEW page/OA to a channel. The
+              currently-linked integrations live in their own card below and
+              can be rebound there. Keep picker visible even with only one
+              channel so users understand which channel a new OAuth will
+              attach to. */}
+          {channels.length > 0 && (
             <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
               <label className="block">
-                <span className="text-xs font-semibold text-gray-700">Chọn kênh để kết nối</span>
-                <select
-                  value={selectedChannelId ?? ''}
-                  onChange={(e) => setSelectedChannelId(e.target.value || null)}
-                  className="mt-1.5 w-full text-sm px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                >
-                  <option value="">— Chọn kênh —</option>
-                  {channels.map((ch) => (
-                    <option key={ch.id} value={ch.id ?? ''}>
-                      {ch.channel_name || ch.id}
-                    </option>
-                  ))}
-                </select>
+                <span className="text-xs font-semibold text-gray-700">
+                  Chọn kênh cho liên kết mới
+                </span>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  Kênh này sẽ nhận Page/OA mới sau khi OAuth thành công.
+                  Để đổi kênh cho tích hợp đã có, bấm biểu tượng <span className="inline-flex align-middle"><Pencil size={10} /></span> bên cạnh tên kênh ở khu “Tích hợp đang liên kết”.
+                </p>
+                {channels.length > 1 ? (
+                  <select
+                    value={selectedChannelId ?? ''}
+                    onChange={(e) => setSelectedChannelId(e.target.value || null)}
+                    className="mt-2 w-full text-sm px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  >
+                    <option value="">— Chọn kênh —</option>
+                    {channels.map((ch) => (
+                      <option key={ch.id} value={ch.id ?? ''}>
+                        {ch.channel_name || ch.id}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="mt-2 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700">
+                    {channels[0].channel_name || channels[0].id}
+                  </div>
+                )}
               </label>
             </div>
           )}
@@ -705,7 +813,13 @@ export default function ConnectionDetailPage() {
             </span>
           </h2>
         </div>
-        <LinkedIntegrationsSection integrations={integrations} onDisconnected={load} />
+        <LinkedIntegrationsSection
+          integrations={integrations}
+          channels={channels}
+          connectionId={connection.id}
+          onDisconnected={load}
+          onChannelChanged={load}
+        />
       </section>
 
       {/* ── Stats section (conditional) ── */}

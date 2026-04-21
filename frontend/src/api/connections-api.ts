@@ -105,3 +105,19 @@ export async function regenerateVerifyToken(id: string): Promise<{ verify_token:
   );
   return res.data;
 }
+
+/** Rebind an existing integration to a different channel. */
+export async function updateIntegrationChannel(
+  connectionId: string,
+  integrationId: string,
+  channelId: string,
+): Promise<{ message: string; integration_id: string; channel_id: string }> {
+  const res = await apiClient.patch<{
+    message: string;
+    integration_id: string;
+    channel_id: string;
+  }>(`/connections/${connectionId}/integrations/${integrationId}`, {
+    channel_id: channelId,
+  });
+  return res.data;
+}

@@ -491,3 +491,88 @@ async def get_connection_integrations(
         })
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# Reassign integration's channel — PATCH endpoint
+# ---------------------------------------------------------------------------
+
+
+class IntegrationChannelPatch(BaseModel):
+    channel_id: UUID
+
+
+@router.patch("/api/connections/{conn_id}/integrations/{integration_id}")
+async def update_integration_channel(
+    conn_id: UUID,
+    integration_id: UUID,
+    body: IntegrationChannelPatch,
+    request: Request,
+    db=Depends(get_db),
+    agent=Depends(get_current_agent),
+):
+    """Move an existing ChannelIntegration to a different channel.
+
+    Enforces the ``(channel_id, platform)`` uniqueness: if the target channel
+    already has a row for this platform, respond with 409.
+    """
+    await _get_or_404(db, conn_id)
+
+    intg = (
+        await db.execute(
+            select(ChannelIntegration).where(
+                ChannelIntegration.id == integration_id,
+                ChannelIntegration.connection_id == conn_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not intg:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tích hợp")
+
+    if intg.channel_id == body.channel_id:
+        return {"message": "Kênh không đổi", "channel_id": str(intg.channel_id)}
+
+    # Target channel must exist
+    target = await db.get(WidgetConfig, body.channel_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Kênh đích không tồn tại")
+
+    # Enforce uq_channel_platform: reject if target channel already has this platform
+    conflict = (
+        await db.execute(
+            select(ChannelIntegration.id).where(
+                ChannelIntegration.channel_id == body.channel_id,
+                ChannelIntegration.platform == intg.platform,
+                ChannelIntegration.id != intg.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if conflict:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Kênh đích đã có tích hợp {intg.platform}",
+        )
+
+    prev_channel_id = str(intg.channel_id)
+    intg.channel_id = body.channel_id
+    await db.commit()
+
+    await audit(
+        db,
+        agent,
+        "integration_rebind",
+        target_type="channel_integration",
+        target_id=str(integration_id),
+        meta={
+            "platform": intg.platform,
+            "from_channel_id": prev_channel_id,
+            "to_channel_id": str(body.channel_id),
+        },
+        request=request,
+    )
+
+    return {
+        "message": "Đã chuyển kênh",
+        "integration_id": str(integration_id),
+        "channel_id": str(intg.channel_id),
+    }
