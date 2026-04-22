@@ -17,13 +17,17 @@ interface Member {
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Quản trị viên',
+  manager: 'Quản lý',
   agent: 'Nhân viên',
 };
 
 const ROLE_COLORS: Record<string, string> = {
   admin: 'bg-blue-100 text-blue-700',
+  manager: 'bg-amber-100 text-amber-700',
   agent: 'bg-gray-100 text-gray-600',
 };
+
+type RoleTab = 'manager' | 'agent';
 
 function fmtDate(iso?: string) {
   if (!iso) return '—';
@@ -37,18 +41,24 @@ export default function SettingsMembersTab() {
   const [showInvite, setShowInvite] = useState(false);
 
   const isAdmin = currentAgent?.role === 'admin';
+  const isManager = currentAgent?.role === 'manager';
+  // Role 1 sees both tabs [Quản lý | Nhân viên]; Role 2 only sees [Nhân viên]
+  const tabs: RoleTab[] = isAdmin ? ['manager', 'agent'] : ['agent'];
+  const [activeTab, setActiveTab] = useState<RoleTab>('agent');
 
   const fetchAgents = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get<Member[]>('/agents');
+      // Role filter — manager backend also auto-restricts to agents
+      const url = isManager ? '/agents?role=agent' : `/agents?role=${activeTab}`;
+      const res = await apiClient.get<Member[]>(url);
       setMembers(res.data);
     } catch {
       // leave empty
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeTab, isManager]);
 
   useEffect(() => { fetchAgents(); }, [fetchAgents]);
 
@@ -62,10 +72,30 @@ export default function SettingsMembersTab() {
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
           >
             <UserPlus size={14} />
-            Thêm nhân viên
+            Thêm thành viên
           </button>
         )}
       </div>
+
+      {/* Role tabs — only when user can see more than one role */}
+      {tabs.length > 1 && (
+        <div className="flex gap-4 border-b border-gray-100">
+          {tabs.map((t) => (
+            <button
+              key={t}
+              onClick={() => setActiveTab(t)}
+              className={[
+                'px-3 py-2 text-sm transition-colors border-b-2 -mb-px',
+                activeTab === t
+                  ? 'text-blue-700 font-medium border-blue-600'
+                  : 'text-gray-500 hover:text-gray-700 border-transparent',
+              ].join(' ')}
+            >
+              {ROLE_LABELS[t]}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         {loading ? (

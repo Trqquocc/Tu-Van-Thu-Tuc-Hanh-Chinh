@@ -15,32 +15,38 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../contexts/auth-context';
+import { useCapabilities } from '../contexts/capabilities-context';
 import { useWebSocket } from '../hooks/use-websocket';
 import SidebarAssigneeSection from './sidebar-assignee-section';
 import { TEAMS_ENABLED } from '../config/feature-flags';
+import { ROLE_LABELS, Role } from '../config/permissions';
 
+type AllowedRoles = Array<Role>;
 interface NavItem {
   label: string;
   path: string;
   icon: React.ElementType;
-  adminOnly?: boolean;
+  /** If set, restrict to these roles. Defaults to all. */
+  allow?: AllowedRoles;
+  /** If set, restrict by capability key (OR with role allow list). */
+  capability?: string;
 }
 
 const WORK_ITEMS: NavItem[] = [
   { label: 'Hộp thư đến', path: '/inbox', icon: MessageSquare },
   { label: 'Khách hàng', path: '/customers', icon: Users },
   { label: 'Báo cáo', path: '/reports', icon: BarChart3 },
-  { label: 'Nhân viên', path: '/agents', icon: UserCog, adminOnly: true },
+  { label: 'Thành viên', path: '/agents', icon: UserCog, allow: ['admin', 'manager'] },
   ...(TEAMS_ENABLED
-    ? [{ label: 'Nhóm', path: '/teams', icon: UsersRound, adminOnly: true } as NavItem]
+    ? [{ label: 'Nhóm', path: '/teams', icon: UsersRound, allow: ['admin'] } as NavItem]
     : []),
 ];
 
 const TOOL_ITEMS: NavItem[] = [
-  { label: 'Kênh', path: '/channels', icon: Radio, adminOnly: true },
-  { label: 'Kho tri thức', path: '/knowledge-base', icon: BookOpen },
-  { label: 'Quy trình', path: '/workflow', icon: GitBranch },
-  { label: 'Kết nối', path: '/connections', icon: AppWindow, adminOnly: true },
+  { label: 'Kênh', path: '/channels', icon: Radio, allow: ['admin'] },
+  { label: 'Kho tri thức', path: '/knowledge-base', icon: BookOpen, capability: 'kb.view' },
+  { label: 'Quy trình', path: '/workflow', icon: GitBranch, allow: ['admin'] },
+  { label: 'Kết nối', path: '/connections', icon: AppWindow, allow: ['admin'] },
 ];
 
 function NavItemLink({ item }: { item: NavItem }) {
@@ -81,11 +87,17 @@ function AgentAvatar({ name }: { name: string }) {
 export default function SidebarNavigation() {
   const { currentAgent, logout } = useAuth();
   const { isConnected } = useWebSocket();
-  const isAdmin = currentAgent?.role === 'admin';
+  const { has } = useCapabilities();
+  const role = (currentAgent?.role || 'agent') as Role;
   const [toolsOpen, setToolsOpen] = useState(true);
 
-  const visibleWorkItems = WORK_ITEMS.filter((item) => !item.adminOnly || isAdmin);
-  const visibleToolItems = TOOL_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const isVisible = (item: NavItem): boolean => {
+    if (item.allow && !item.allow.includes(role)) return false;
+    if (item.capability && !has(item.capability)) return false;
+    return true;
+  };
+  const visibleWorkItems = WORK_ITEMS.filter(isVisible);
+  const visibleToolItems = TOOL_ITEMS.filter(isVisible);
 
   return (
     <aside
@@ -189,7 +201,7 @@ export default function SidebarNavigation() {
                 {currentAgent.full_name}
               </div>
               <div className="text-white/35 text-[10px]">
-                {currentAgent.role === 'admin' ? 'Quản trị viên' : 'Nhân viên'}
+                {ROLE_LABELS[role]}
               </div>
             </div>
           </div>

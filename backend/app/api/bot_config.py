@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.config import settings
-from app.services.auth import get_current_agent
+from app.services.auth import get_current_agent, require_admin
 
 router = APIRouter(prefix="/api/bot-config", tags=["bot-config"])
 
@@ -29,7 +29,7 @@ class BotTestResponse(BaseModel):
 
 
 @router.get("", response_model=BotConfigResponse)
-async def get_bot_config(agent=Depends(get_current_agent)):
+async def get_bot_config(agent=Depends(require_admin)):
     """Get current bot configuration (masked PAT)."""
     pat = settings.coze_pat
     return BotConfigResponse(
@@ -40,7 +40,7 @@ async def get_bot_config(agent=Depends(get_current_agent)):
 
 
 @router.post("/test", response_model=BotTestResponse)
-async def test_bot(req: BotTestRequest, agent=Depends(get_current_agent)):
+async def test_bot(req: BotTestRequest, agent=Depends(require_admin)):
     """Test bot with a message. Uses provided credentials or falls back to env config."""
     from app.services.coze import CozeService
 

@@ -14,6 +14,7 @@ from app.models.conversation import Conversation
 from app.schemas.conversation import ConversationDetailResponse, ConversationResponse
 from app.services.auth import get_current_agent
 from app.services.conversation import get_conversation_with_messages, list_conversations
+from app.services.permission_service import require_capability
 from app.services.team_scope import (
     agent_team_ids,
     conversation_broadcast_target_ids,
@@ -267,7 +268,7 @@ async def return_to_bot(
 @router.patch("/{conversation_id}/close")
 async def close_conversation(
     conversation_id: UUID,
-    agent: Agent = Depends(get_current_agent),
+    agent: Agent = Depends(require_capability("conversation.close")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
@@ -297,7 +298,7 @@ async def close_conversation(
 @router.patch("/{conversation_id}/mark-spam")
 async def mark_spam(
     conversation_id: UUID,
-    agent: Agent = Depends(get_current_agent),
+    agent: Agent = Depends(require_capability("conversation.mark_spam")),
     db: AsyncSession = Depends(get_db),
 ):
     """Mark conversation as spam."""
@@ -329,7 +330,7 @@ async def mark_spam(
 @router.patch("/{conversation_id}/unmark-spam")
 async def unmark_spam(
     conversation_id: UUID,
-    agent: Agent = Depends(get_current_agent),
+    agent: Agent = Depends(require_capability("conversation.mark_spam")),
     db: AsyncSession = Depends(get_db),
 ):
     """Remove spam mark, return to bot."""
@@ -355,7 +356,7 @@ async def unmark_spam(
 @router.patch("/{conversation_id}/reopen")
 async def reopen_conversation(
     conversation_id: UUID,
-    agent: Agent = Depends(get_current_agent),
+    agent: Agent = Depends(require_capability("conversation.reopen")),
     db: AsyncSession = Depends(get_db),
 ):
     """Reopen a closed or spam conversation, return to bot."""
@@ -385,10 +386,10 @@ async def reopen_conversation(
 @router.delete("/{conversation_id}")
 async def delete_conversation(
     conversation_id: UUID,
-    agent: Agent = Depends(get_current_agent),
+    agent: Agent = Depends(require_capability("conversation.hard_delete")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Delete a conversation and its messages."""
+    """Delete a conversation and its messages (admin only — capability is admin-gated)."""
     result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
     conv = result.scalar_one_or_none()
     if not conv:

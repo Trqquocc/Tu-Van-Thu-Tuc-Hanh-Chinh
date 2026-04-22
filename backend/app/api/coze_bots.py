@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.agent import Agent
 from app.models.coze_bot import CozeBot
-from app.services.auth import get_current_agent
+from app.services.auth import get_current_agent, require_admin
 from app.services.coze import CozeService
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def _serialize(bot: CozeBot) -> dict:
 
 @router.get("")
 async def list_bots(
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Return all Coze bots; personal_token is masked in the response."""
@@ -88,7 +88,7 @@ async def list_bots(
 @router.post("")
 async def create_bot(
     body: CozeBotCreateRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new Coze bot record."""
@@ -115,7 +115,7 @@ async def create_bot(
 async def update_bot(
     bot_id: UUID,
     body: CozeBotUpdateRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Partially update a bot's fields."""
@@ -143,7 +143,7 @@ async def update_bot(
 @router.delete("/{bot_id}")
 async def delete_bot(
     bot_id: UUID,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a bot by ID."""
@@ -161,7 +161,7 @@ async def delete_bot(
 async def test_bot(
     bot_id: UUID,
     body: BotTestRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Send a test message via the specified bot and return the response."""
@@ -195,7 +195,7 @@ async def test_bot(
 @router.post("/{bot_id}/activate")
 async def activate_bot(
     bot_id: UUID,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     """Set this bot as the single active bot (deactivates all others)."""

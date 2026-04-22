@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/auth-context';
+import { CapabilitiesProvider } from './contexts/capabilities-context';
 import AppShell from './layouts/app-shell';
 import LoginPage from './pages/login-page';
 import InboxPage from './pages/inbox-page';
@@ -17,10 +18,11 @@ import WidgetDemoPage from './pages/widget-demo-page';
 import ConnectionsPage from './pages/connections-page';
 import ConnectionDetailPage from './pages/connection-detail-page';
 
-/** Redirect non-admin users to inbox */
-function AdminOnly({ children }: { children: React.ReactNode }) {
+/** Redirect users whose role is NOT in `allow` to /inbox. */
+function RoleGuard({ allow, children }: { allow: Array<'admin' | 'manager' | 'agent'>; children: React.ReactNode }) {
   const { currentAgent } = useAuth();
-  if (currentAgent?.role !== 'admin') return <Navigate to="/inbox" replace />;
+  const role = (currentAgent?.role || 'agent') as 'admin' | 'manager' | 'agent';
+  if (!allow.includes(role)) return <Navigate to="/inbox" replace />;
   return <>{children}</>;
 }
 
@@ -45,31 +47,68 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/widget-demo" element={<WidgetDemoPage />} />
-          <Route element={<AppShell />}>
-            <Route index element={<Navigate to="/inbox" replace />} />
-            <Route path="/inbox" element={<InboxPage />} />
-            <Route path="/customers" element={<CustomersPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/agents" element={<AdminOnly><AgentsPage /></AdminOnly>} />
-            {TEAMS_ENABLED && (
-              <Route path="/teams" element={<AdminOnly><TeamsPage /></AdminOnly>} />
-            )}
-            <Route path="/channels" element={<AdminOnly><ChannelsOrFbRedirect /></AdminOnly>} />
-            <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
-            <Route path="/workflow" element={<WorkflowPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/connections" element={<AdminOnly><ConnectionsPage /></AdminOnly>} />
-            <Route path="/connections/:id" element={<AdminOnly><ConnectionDetailPage /></AdminOnly>} />
-            {/* Legacy redirect: old /settings/facebook-apps* → /connections */}
-            <Route path="/settings/facebook-apps" element={<Navigate to="/connections" replace />} />
-            <Route path="/settings/facebook-apps/:id" element={<Navigate to="/connections" replace />} />
-            <Route path="/test-session" element={<TestSessionPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/inbox" replace />} />
-        </Routes>
+        <CapabilitiesProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/widget-demo" element={<WidgetDemoPage />} />
+            <Route element={<AppShell />}>
+              <Route index element={<Navigate to="/inbox" replace />} />
+              <Route path="/inbox" element={<InboxPage />} />
+              <Route path="/customers" element={<CustomersPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route
+                path="/agents"
+                element={
+                  <RoleGuard allow={['admin', 'manager']}>
+                    <AgentsPage />
+                  </RoleGuard>
+                }
+              />
+              {TEAMS_ENABLED && (
+                <Route
+                  path="/teams"
+                  element={
+                    <RoleGuard allow={['admin']}>
+                      <TeamsPage />
+                    </RoleGuard>
+                  }
+                />
+              )}
+              <Route
+                path="/channels"
+                element={
+                  <RoleGuard allow={['admin']}>
+                    <ChannelsOrFbRedirect />
+                  </RoleGuard>
+                }
+              />
+              <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
+              <Route path="/workflow" element={<WorkflowPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route
+                path="/connections"
+                element={
+                  <RoleGuard allow={['admin']}>
+                    <ConnectionsPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/connections/:id"
+                element={
+                  <RoleGuard allow={['admin']}>
+                    <ConnectionDetailPage />
+                  </RoleGuard>
+                }
+              />
+              {/* Legacy redirect: old /settings/facebook-apps* → /connections */}
+              <Route path="/settings/facebook-apps" element={<Navigate to="/connections" replace />} />
+              <Route path="/settings/facebook-apps/:id" element={<Navigate to="/connections" replace />} />
+              <Route path="/test-session" element={<TestSessionPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/inbox" replace />} />
+          </Routes>
+        </CapabilitiesProvider>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -34,7 +34,7 @@ from app.models.facebook_app import FacebookApp
 from app.models.oauth_pending import OAuthPending
 from app.models.oauth_state import OAuthState
 from app.services.audit import audit
-from app.services.auth import get_current_agent
+from app.services.auth import get_current_agent, require_admin
 from app.services.channels.crypto import decrypt, encrypt
 from app.services.channels.facebook import (
     fb_debug_token_expiry,
@@ -125,7 +125,7 @@ async def _pop_state(db, state: str) -> OAuthState | None:
 
 
 @router.get("/api/channels/{channel_id}/integrations")
-async def list_integrations(channel_id: UUID, db=Depends(get_db), _=Depends(get_current_agent)):
+async def list_integrations(channel_id: UUID, db=Depends(get_db), _=Depends(require_admin)):
     rows = (
         await db.execute(select(ChannelIntegration).where(ChannelIntegration.channel_id == channel_id))
     ).scalars().all()
@@ -138,7 +138,7 @@ async def delete_integration(
     platform: str,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     r = await db.execute(
         select(ChannelIntegration).where(
@@ -164,7 +164,7 @@ async def manual_refresh(
     platform: str,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Trigger an immediate refresh across all due integrations."""
     await audit(
@@ -186,7 +186,7 @@ async def oauth_start(
     platform: str,
     body: OAuthStartBody,
     db=Depends(get_db),
-    _=Depends(get_current_agent),
+    _=Depends(require_admin),
 ):
     if platform not in ("facebook", "zalo"):
         raise HTTPException(400, "Unknown platform")
@@ -390,7 +390,7 @@ async def fb_callback(
 
 @router.get("/api/channels/oauth/facebook/pending/{pending_id}")
 async def fb_pending_get(
-    pending_id: str, db=Depends(get_db), _=Depends(get_current_agent)
+    pending_id: str, db=Depends(get_db), _=Depends(require_admin)
 ):
     row = await db.get(OAuthPending, pending_id)
     if not row or row.is_expired() or row.platform != "facebook":
@@ -416,7 +416,7 @@ async def fb_select_page(
     body: FbSelectPageBody,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     row = await db.get(OAuthPending, body.pending_id)
     if not row or row.is_expired() or row.platform != "facebook":
@@ -495,7 +495,7 @@ async def fb_manual_connect(
     body: FbManualBody,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Manual FB connect — user supplies page_id + page_access_token.
 

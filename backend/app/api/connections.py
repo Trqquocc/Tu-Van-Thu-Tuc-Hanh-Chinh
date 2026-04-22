@@ -27,7 +27,7 @@ from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.widget_config import WidgetConfig
 from app.services.audit import audit
-from app.services.auth import get_current_agent
+from app.services.auth import get_current_agent, require_admin
 from app.services.channels.crypto import encrypt
 
 logger = logging.getLogger(__name__)
@@ -123,7 +123,7 @@ async def _get_or_404(db, conn_id: UUID) -> Connection:
 async def list_connections(
     platform: str | None = Query(default=None, description="Filter by platform: facebook|zalo"),
     db=Depends(get_db),
-    _=Depends(get_current_agent),
+    _=Depends(require_admin),
 ):
     """List all connections. Optionally filter by platform."""
     q = select(Connection).order_by(Connection.created_at.desc())
@@ -142,7 +142,7 @@ async def create_connection(
     body: ConnectionCreate,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Create a new platform Connection (Facebook or Zalo)."""
     if body.platform not in VALID_PLATFORMS:
@@ -195,7 +195,7 @@ async def create_connection(
 async def get_connection(
     conn_id: UUID,
     db=Depends(get_db),
-    _=Depends(get_current_agent),
+    _=Depends(require_admin),
 ):
     """Get a single connection by UUID, including its channel count."""
     conn = await _get_or_404(db, conn_id)
@@ -209,7 +209,7 @@ async def update_connection(
     body: ConnectionUpdate,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Update name, app_secret, or status of a connection."""
     conn = await _get_or_404(db, conn_id)
@@ -248,7 +248,7 @@ async def delete_connection(
     conn_id: UUID,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Delete a connection. Returns 409 if any channel integrations are still linked."""
     conn = await _get_or_404(db, conn_id)
@@ -288,7 +288,7 @@ async def regenerate_verify_token(
     conn_id: UUID,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Rotate the FB webhook verify_token and reset webhook_subscribed flag.
 
@@ -323,7 +323,7 @@ async def regenerate_verify_token(
 async def get_connection_stats(
     conn_id: UUID,
     db=Depends(get_db),
-    _=Depends(get_current_agent),
+    _=Depends(require_admin),
 ):
     """Aggregate stats for a connection: channel count, conversations, messages, recency."""
     conn = await _get_or_404(db, conn_id)
@@ -435,7 +435,7 @@ async def get_connection_stats(
 async def get_connection_integrations(
     conn_id: UUID,
     db=Depends(get_db),
-    _=Depends(get_current_agent),
+    _=Depends(require_admin),
 ):
     """List ChannelIntegration rows linked to this connection with per-channel stats."""
     await _get_or_404(db, conn_id)
@@ -509,7 +509,7 @@ async def update_integration_channel(
     body: IntegrationChannelPatch,
     request: Request,
     db=Depends(get_db),
-    agent=Depends(get_current_agent),
+    agent=Depends(require_admin),
 ):
     """Move an existing ChannelIntegration to a different channel.
 

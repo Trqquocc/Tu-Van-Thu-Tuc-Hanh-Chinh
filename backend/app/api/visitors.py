@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models.visitor import Visitor
 from app.models.conversation import Conversation
 from app.services.auth import get_current_agent
+from app.services.permission_service import require_capability
 from app.models.agent import Agent
 from app.ws.manager import manager
 
@@ -164,10 +165,10 @@ async def get_visitor(
 async def update_visitor(
     visitor_id: UUID,
     body: VisitorUpdateRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("visitor.add_note")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Update visitor profile info."""
+    """Update visitor profile info (notes, labels, etc.)."""
     result = await db.execute(select(Visitor).where(Visitor.id == visitor_id))
     visitor = result.scalar_one_or_none()
     if not visitor:
@@ -186,7 +187,7 @@ async def update_visitor(
 async def add_label(
     visitor_id: UUID,
     body: LabelRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("visitor.add_label")),
     db: AsyncSession = Depends(get_db),
 ):
     """Add a label to visitor."""
@@ -210,7 +211,7 @@ async def add_label(
 async def remove_label(
     visitor_id: UUID,
     label: str,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("visitor.add_label")),
     db: AsyncSession = Depends(get_db),
 ):
     """Remove a label from visitor."""

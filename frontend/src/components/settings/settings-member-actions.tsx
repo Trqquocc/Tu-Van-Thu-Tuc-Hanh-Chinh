@@ -91,6 +91,7 @@ export default function SettingsMemberActions({ member, currentAgentId, onUpdate
         title={isSelf ? 'Không thể đổi vai trò của chính mình' : 'Đổi vai trò'}
       >
         <option value="agent">Nhân viên</option>
+        <option value="manager">Quản lý</option>
         <option value="admin">Quản trị viên</option>
       </select>
 
