@@ -1,12 +1,14 @@
 // Reports page: left sidebar navigation + content panels
 import { useState } from 'react';
-import { Users, MessageSquare, BarChart3, User } from 'lucide-react';
+import { Users, MessageSquare, BarChart3, User, Inbox } from 'lucide-react';
 import ReportsCustomerTraffic from '../components/reports/reports-customer-traffic';
 import ReportsConversations from '../components/reports/reports-conversations';
 import ReportsTeamPerformance from '../components/reports/reports-team-performance';
 import ReportsIndividualPerformance from '../components/reports/reports-individual-performance';
+import ReportsUserReports from '../components/reports/reports-user-reports';
+import { useCapabilities } from '../contexts/capabilities-context';
 
-type ReportView = 'customer' | 'conversations' | 'team' | 'individual';
+type ReportView = 'customer' | 'conversations' | 'team' | 'individual' | 'inbox';
 
 interface SidebarItem {
   id: ReportView;
@@ -20,15 +22,17 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'conversations', label: 'Hội thoại', icon: MessageSquare, group: 'Lưu lượng' },
   { id: 'team', label: 'Báo cáo nhóm', icon: BarChart3, group: 'Hiệu suất' },
   { id: 'individual', label: 'Báo cáo của bạn', icon: User, group: 'Hiệu suất' },
+  { id: 'inbox', label: 'Báo cáo nội bộ', icon: Inbox, group: 'Nội bộ' },
 ];
 
-const GROUPS = ['Lưu lượng', 'Hiệu suất'];
+const GROUPS = ['Lưu lượng', 'Hiệu suất', 'Nội bộ'];
 
 const CONTENT_MAP: Record<ReportView, React.ComponentType> = {
   customer: ReportsCustomerTraffic,
   conversations: ReportsConversations,
   team: ReportsTeamPerformance,
   individual: ReportsIndividualPerformance,
+  inbox: ReportsUserReports,
 };
 
 const TITLES: Record<ReportView, string> = {
@@ -36,10 +40,27 @@ const TITLES: Record<ReportView, string> = {
   conversations: 'Báo cáo hội thoại',
   team: 'Báo cáo nhóm',
   individual: 'Báo cáo của bạn',
+  inbox: 'Báo cáo nội bộ',
 };
 
 export default function ReportsPage() {
+  const { has, role } = useCapabilities();
   const [active, setActive] = useState<ReportView>('customer');
+
+  // Filter sidebar items by capability
+  const isVisible = (id: ReportView): boolean => {
+    if (id === 'team') {
+      // Role 3 needs capability; admin/manager always
+      if (role === 'agent') return has('report.view_team_performance');
+      return true;
+    }
+    if (id === 'inbox') {
+      // Submit ticket (role 3) or handle tickets (admin/manager)
+      return has('report.submit') || role === 'admin' || role === 'manager';
+    }
+    return true;
+  };
+
   const ActiveComponent = CONTENT_MAP[active];
 
   return (
@@ -54,7 +75,7 @@ export default function ReportsPage() {
             <p className="px-4 mb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
               {group}
             </p>
-            {SIDEBAR_ITEMS.filter((i) => i.group === group).map((item) => {
+            {SIDEBAR_ITEMS.filter((i) => i.group === group && isVisible(i.id)).map((item) => {
               const Icon = item.icon;
               return (
                 <button

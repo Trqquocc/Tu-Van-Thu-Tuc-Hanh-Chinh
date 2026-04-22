@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.agent import Agent
 from app.services.auth import get_current_agent
+from app.services.permission_service import load_overrides, require_capability
+from app.services.permissions import Role, normalize_role
 from app.api.reports_queries import (
     query_customer_traffic,
     query_customer_distribution,
@@ -60,11 +62,34 @@ async def conversations_heatmap(
 @router.get("/team-performance")
 async def team_performance(
     days: int = Query(30, ge=1, le=365),
-    current_agent: Agent = Depends(get_current_agent),
+    current_agent: Agent = Depends(require_capability("report.view_team_performance")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Team-wide performance: reply counts, participation, response times."""
-    return await query_team_performance(db, days)
+    """Team-wide performance.
+
+    Role 3 sees rank + stats only (names stripped) if manager toggled
+    ``report.team_performance_show_names`` off.
+    """
+    result = await query_team_performance(db, days)
+
+    role = normalize_role(current_agent.role)
+    if role == Role.AGENT:
+        manager_cfg = await load_overrides(db, role="manager_config")
+        show_names = manager_cfg.get("report.team_performance_show_names", True)
+        if not show_names:
+            # Strip names, expose rank + is_self
+            agents = result.get("agents", [])
+            anonymized = []
+            for idx, a in enumerate(agents, start=1):
+                anonymized.append({
+                    "rank": idx,
+                    "is_self": str(a.get("agent_id")) == str(current_agent.id),
+                    "stats": {k: v for k, v in a.items() if k not in {"agent_name", "agent_id"}},
+                })
+            result = {**result, "agents": anonymized, "anonymous": True}
+        else:
+            result = {**result, "anonymous": False}
+    return result
 
 
 @router.get("/individual-performance")

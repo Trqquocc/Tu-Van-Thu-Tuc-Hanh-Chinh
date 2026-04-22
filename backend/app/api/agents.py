@@ -15,6 +15,7 @@ from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.visitor import Visitor
 from app.services.auth import get_current_agent
+from app.services.permissions import Role, normalize_role
 
 router = APIRouter()
 
@@ -38,11 +39,26 @@ def _serialize_agent(a: Agent) -> dict:
 
 @router.get("")
 async def list_agents(
-    _agent: Agent = Depends(get_current_agent),
+    role: Optional[str] = Query(default=None, description="Filter by role: agent|manager|admin"),
+    current: Agent = Depends(get_current_agent),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all agents."""
-    result = await db.execute(select(Agent).order_by(Agent.created_at.asc()))
+    """List agents with optional role filter.
+
+    Role 2 (manager) is restricted: can only list Role 3 (agent) regardless of filter.
+    """
+    current_role = normalize_role(current.role)
+
+    stmt = select(Agent).order_by(Agent.created_at.asc())
+    if current_role == Role.MANAGER:
+        # Manager only sees Role 3
+        stmt = stmt.where(Agent.role == "agent")
+    elif role:
+        if role not in {"agent", "manager", "admin"}:
+            raise HTTPException(status_code=400, detail="Role filter không hợp lệ")
+        stmt = stmt.where(Agent.role == role)
+
+    result = await db.execute(stmt)
     agents = result.scalars().all()
     return [_serialize_agent(a) for a in agents]
 
@@ -50,13 +66,21 @@ async def list_agents(
 @router.get("/activity-log")
 async def get_activity_log(
     agent_id: Optional[UUID] = Query(default=None),
-    _agent: Agent = Depends(get_current_agent),
+    current: Agent = Depends(get_current_agent),
     db: AsyncSession = Depends(get_db),
 ):
     """Return recent agent message activities (latest 50 messages sent by agents).
 
-    Optionally filter by agent_id query param.
+    Optionally filter by agent_id. Role 2 (manager) can only view Role 3 targets.
     """
+    # Manager scope check — block viewing non-agent targets
+    if agent_id is not None:
+        current_role = normalize_role(current.role)
+        if current_role == Role.MANAGER:
+            target_q = await db.execute(select(Agent.role).where(Agent.id == agent_id))
+            target_role = target_q.scalar_one_or_none()
+            if target_role != "agent":
+                raise HTTPException(status_code=403, detail="Không có quyền xem hoạt động này")
     # Build query: messages -> conversations -> visitors, agents
     stmt = (
         select(

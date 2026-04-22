@@ -12,7 +12,7 @@ export default function AgentsInviteModal({ onClose, onCreated }: Props) {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'admin' | 'agent'>('agent');
+  const [role, setRole] = useState<'admin' | 'manager' | 'agent'>('agent');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
@@ -90,10 +90,11 @@ export default function AgentsInviteModal({ onClose, onCreated }: Props) {
             <label className="block text-sm font-medium text-gray-700 mb-1">Vai trò</label>
             <select
               value={role}
-              onChange={(e) => setRole(e.target.value as 'admin' | 'agent')}
+              onChange={(e) => setRole(e.target.value as 'admin' | 'manager' | 'agent')}
               className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
             >
               <option value="agent">Nhân viên</option>
+              <option value="manager">Quản lý</option>
               <option value="admin">Quản trị viên</option>
             </select>
           </div>

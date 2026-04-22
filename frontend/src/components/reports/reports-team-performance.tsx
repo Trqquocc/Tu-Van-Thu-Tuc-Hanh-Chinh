@@ -13,11 +13,26 @@ interface AgentPerformance {
   median_close_seconds: number | null;
 }
 
+/** Anonymous row returned when `anonymous: true` — see backend reports.team_performance. */
+interface AnonymousRow {
+  rank: number;
+  is_self: boolean;
+  stats: {
+    replies: number;
+    participated: number;
+    closed: number;
+    median_first_response_seconds: number | null;
+    median_response_seconds: number | null;
+    median_close_seconds: number | null;
+  };
+}
+
 interface TeamPerformanceData {
   median_first_response_seconds: number | null;
   median_response_seconds: number | null;
   median_close_seconds: number | null;
-  agents: AgentPerformance[];
+  agents: AgentPerformance[] | AnonymousRow[];
+  anonymous?: boolean;
 }
 
 function formatSeconds(seconds: number | null): string {
@@ -86,8 +101,13 @@ export default function ReportsTeamPerformance() {
 
       {/* Agent table */}
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100">
+        <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-700">Hiệu suất theo nhân viên</h3>
+          {data.anonymous && (
+            <span className="text-[11px] text-amber-600">
+              Chế độ ẩn danh — chỉ hiển thị thứ hạng
+            </span>
+          )}
         </div>
         {data.agents.length === 0 ? (
           <div className="flex items-center justify-center h-24 text-xs text-gray-400">
@@ -98,7 +118,9 @@ export default function ReportsTeamPerformance() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 text-left">
-                  <th className="px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Nhân viên</th>
+                  <th className="px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                    {data.anonymous ? 'Hạng' : 'Nhân viên'}
+                  </th>
                   <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Phản hồi</th>
                   <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Tham gia</th>
                   <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Đã đóng</th>
@@ -108,24 +130,46 @@ export default function ReportsTeamPerformance() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {data.agents.map((agent) => (
-                  <tr key={agent.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 text-xs font-bold flex-shrink-0">
-                          {agent.name.split(' ').slice(-1)[0][0]}
-                        </div>
-                        <span className="font-medium text-gray-800">{agent.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">{agent.replies}</td>
-                    <td className="px-4 py-3 text-gray-700">{agent.participated}</td>
-                    <td className="px-4 py-3 text-gray-700">{agent.closed}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(agent.median_first_response_seconds)}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(agent.median_response_seconds)}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(agent.median_close_seconds)}</td>
-                  </tr>
-                ))}
+                {data.anonymous
+                  ? (data.agents as AnonymousRow[]).map((row) => (
+                      <tr
+                        key={row.rank}
+                        className={row.is_self ? 'bg-blue-50 font-medium' : 'hover:bg-gray-50 transition-colors'}
+                      >
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-full bg-gray-200 flex items-center justify-center text-gray-700 text-xs font-bold flex-shrink-0">
+                              #{row.rank}
+                            </div>
+                            <span className="text-gray-700">{row.is_self ? 'Bạn' : 'Ẩn danh'}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-gray-700">{row.stats.replies}</td>
+                        <td className="px-4 py-3 text-gray-700">{row.stats.participated}</td>
+                        <td className="px-4 py-3 text-gray-700">{row.stats.closed}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(row.stats.median_first_response_seconds)}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(row.stats.median_response_seconds)}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(row.stats.median_close_seconds)}</td>
+                      </tr>
+                    ))
+                  : (data.agents as AgentPerformance[]).map((agent) => (
+                      <tr key={agent.id} className="hover:bg-gray-50 transition-colors">
+                        <td className="px-5 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 text-xs font-bold flex-shrink-0">
+                              {agent.name.split(' ').slice(-1)[0][0]}
+                            </div>
+                            <span className="font-medium text-gray-800">{agent.name}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-gray-700">{agent.replies}</td>
+                        <td className="px-4 py-3 text-gray-700">{agent.participated}</td>
+                        <td className="px-4 py-3 text-gray-700">{agent.closed}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(agent.median_first_response_seconds)}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(agent.median_response_seconds)}</td>
+                        <td className="px-4 py-3 text-gray-500 text-xs">{formatSeconds(agent.median_close_seconds)}</td>
+                      </tr>
+                    ))}
               </tbody>
             </table>
           </div>

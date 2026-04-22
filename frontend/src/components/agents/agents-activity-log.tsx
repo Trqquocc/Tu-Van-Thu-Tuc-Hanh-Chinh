@@ -50,17 +50,21 @@ function formatRelativeTime(isoString: string): string {
 
 export default function AgentsActivityLog({ selectedAgentId }: Props) {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
+  // Fetch-on-click: only load when a specific agent is selected.
   useEffect(() => {
+    if (!selectedAgentId) {
+      setActivities([]);
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
     setLoading(true);
 
-    const params: Record<string, string> = {};
-    if (selectedAgentId) params.agent_id = selectedAgentId;
-
     apiClient
-      .get<ActivityItem[]>('/agents/activity-log', { params })
+      .get<ActivityItem[]>('/agents/activity-log', { params: { agent_id: selectedAgentId } })
       .then((res: { data: ActivityItem[] }) => {
         if (!cancelled) setActivities(res.data);
       })
@@ -81,13 +85,19 @@ export default function AgentsActivityLog({ selectedAgentId }: Props) {
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-1">
-        {loading && (
+        {!selectedAgentId && (
+          <div className="flex items-center justify-center h-40 text-sm text-gray-400">
+            Chọn nhân viên để xem hoạt động
+          </div>
+        )}
+
+        {selectedAgentId && loading && (
           <div className="flex items-center justify-center h-40 text-sm text-gray-400">
             Đang tải...
           </div>
         )}
 
-        {!loading && activities.length === 0 && (
+        {selectedAgentId && !loading && activities.length === 0 && (
           <div className="flex items-center justify-center h-40 text-sm text-gray-400">
             Không có hoạt động nào
           </div>

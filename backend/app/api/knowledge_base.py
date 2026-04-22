@@ -14,6 +14,7 @@ from app.database import get_db
 from app.models.agent import Agent
 from app.models.knowledge_base import KnowledgeBaseArticle
 from app.services.auth import get_current_agent
+from app.services.permission_service import require_capability
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -61,7 +62,7 @@ async def list_articles(
     q: str | None = Query(None, description="Search in title and content"),
     category: str | None = None,
     status: str | None = None,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("kb.view")),
     db: AsyncSession = Depends(get_db),
 ):
     """List knowledge base articles with optional search."""
@@ -88,7 +89,7 @@ async def list_articles(
 @router.get("/{article_id}")
 async def get_article(
     article_id: UUID,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("kb.view")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -103,7 +104,7 @@ async def get_article(
 @router.post("")
 async def create_article(
     body: ArticleCreateRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("kb.edit")),
     db: AsyncSession = Depends(get_db),
 ):
     if body.status not in ("draft", "published"):
@@ -127,7 +128,7 @@ async def create_article(
 async def update_article(
     article_id: UUID,
     body: ArticleUpdateRequest,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("kb.edit")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -152,7 +153,7 @@ async def update_article(
 @router.delete("/{article_id}")
 async def delete_article(
     article_id: UUID,
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("kb.edit")),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
@@ -171,7 +172,7 @@ async def delete_article(
 async def upload_file_to_article(
     article_id: UUID,
     file: UploadFile = File(...),
-    _agent: Agent = Depends(get_current_agent),
+    _agent: Agent = Depends(require_capability("kb.edit")),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload a file and attach its URL to the article."""

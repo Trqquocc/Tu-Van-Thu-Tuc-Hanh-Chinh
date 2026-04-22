@@ -1,19 +1,31 @@
-"""Admin-only agent management endpoints: create, role change, toggle active, delete, reset password."""
+"""Admin-only agent management endpoints: create, role change, toggle active, delete, reset password.
+
+Enable/disable of Role 3 (agent) is also exposed to Role 2 (manager) via
+``PATCH /{agent_id}/enabled`` — see permission_service.require_capability and
+role check inside that handler.
+"""
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.agent import Agent
 from app.schemas.agent import AgentCreateRequest, AgentResetPasswordRequest, AgentRoleUpdateRequest
-from app.services.auth import hash_password, require_admin
+from app.services.audit import audit
+from app.services.auth import get_current_agent, hash_password, require_admin
+from app.services.permissions import Role, normalize_role
 
 router = APIRouter()
 
-VALID_ROLES = {"agent", "admin"}
+VALID_ROLES = {"agent", "manager", "admin"}
+
+
+class AgentEnabledRequest(BaseModel):
+    enabled: bool
 
 
 def _serialize_agent(a: Agent) -> dict:
@@ -53,6 +65,54 @@ async def create_agent(
     await db.commit()
     await db.refresh(agent)
     return _serialize_agent(agent)
+
+
+@router.patch("/{agent_id}/enabled")
+async def set_agent_enabled(
+    agent_id: UUID,
+    body: AgentEnabledRequest,
+    request: Request,
+    current: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    """Enable or disable an agent account.
+
+    Role 1 (admin): can toggle any non-self.
+    Role 2 (manager): can toggle only Role 3 (agent) targets.
+    """
+    if current.id == agent_id:
+        raise HTTPException(status_code=400, detail="Không thể vô hiệu hoá chính mình")
+
+    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    target = result.scalar_one_or_none()
+    if not target:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
+
+    current_role = normalize_role(current.role)
+    target_role = normalize_role(target.role)
+
+    if current_role == Role.ADMIN:
+        pass  # full power
+    elif current_role == Role.MANAGER:
+        if target_role != Role.AGENT:
+            raise HTTPException(status_code=403, detail="Chỉ có thể bật/tắt tài khoản nhân viên")
+    else:
+        raise HTTPException(status_code=403, detail="Không có quyền")
+
+    old_value = target.is_active
+    target.is_active = body.enabled
+    await audit(
+        db,
+        current,
+        "agent.enable" if body.enabled else "agent.disable",
+        target_type="agent",
+        target_id=str(target.id),
+        meta={"old": old_value, "new": body.enabled, "target_role": target.role},
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(target)
+    return _serialize_agent(target)
 
 
 @router.patch("/{agent_id}/role")

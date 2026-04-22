@@ -15,10 +15,11 @@ import SettingsBillingTab from '../components/settings/settings-billing-tab';
 import SettingsDeveloperTab from '../components/settings/settings-developer-tab';
 import SettingsSecurityTab from '../components/settings/settings-security-tab';
 import SettingsSmtpTab from '../components/settings/settings-smtp-tab';
+import SettingsPermissionsTab from '../components/settings/settings-permissions-tab';
 
 type SettingsTab =
   | 'profile' | 'preferences' | 'security' | 'mobile'
-  | 'organization' | 'business-hours' | 'members' | 'collaboration'
+  | 'organization' | 'business-hours' | 'members' | 'permissions' | 'collaboration'
   | 'channels' | 'customer' | 'conversation' | 'translation'
   | 'billing' | 'developer' | 'smtp';
 
@@ -35,6 +36,7 @@ const ORG_ITEMS: MenuItem[] = [
   { id: 'organization',   label: 'Tổ chức' },
   { id: 'business-hours', label: 'Giờ làm việc' },
   { id: 'members',        label: 'Thành viên' },
+  { id: 'permissions',    label: 'Phân quyền Nhân viên' },
   { id: 'collaboration',  label: 'Cộng tác' },
   { id: 'channels',       label: 'Kênh kết nối' },
   { id: 'customer',       label: 'Khách hàng' },
@@ -74,6 +76,7 @@ export default function SettingsPage() {
       case 'organization':    return <SettingsOrganizationTab />;
       case 'business-hours':  return <SettingsBusinessHoursTab />;
       case 'members':         return <SettingsMembersTab />;
+      case 'permissions':     return <SettingsPermissionsTab />;
       case 'collaboration':   return <SettingsCollaborationTab />;
       case 'channels':        return <SettingsChannelsTab />;
       case 'customer':        return <SettingsCustomerTab />;
