@@ -193,8 +193,14 @@ export default function SidebarNavigation() {
           <div className="flex items-center gap-2 px-2 py-2 rounded-lg bg-white/[0.05] mb-1">
             <div className="relative flex-shrink-0">
               <AgentAvatar name={currentAgent.full_name} />
-              {/* Online status dot */}
-              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-[#2e2c47] shadow-sm" />
+              {/* Status dot reflects real-time WebSocket connection */}
+              <span
+                className={[
+                  'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-[#2e2c47] shadow-sm',
+                  isConnected ? 'bg-emerald-400' : 'bg-gray-400',
+                ].join(' ')}
+                title={isConnected ? 'Đang online' : 'Mất kết nối'}
+              />
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-white text-[11px] font-semibold truncate leading-tight">
