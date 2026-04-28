@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 
 
 # ---------------------------------------------------------------------------
@@ -16,7 +16,7 @@ class OrganizationCreate(BaseModel):
     logo_url: Optional[str] = None
     notes: Optional[str] = None
     # Initial org admin account
-    admin_email: EmailStr
+    admin_email: str
     admin_full_name: str
 
 
@@ -48,7 +48,7 @@ class OrganizationOut(BaseModel):
 # ---------------------------------------------------------------------------
 
 class OrgAdminCreate(BaseModel):
-    email: EmailStr
+    email: str
     full_name: str
 
 
