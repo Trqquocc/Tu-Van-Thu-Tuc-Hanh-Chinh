@@ -63,13 +63,15 @@ export default function TeamDetailPanel({
             >
               <Pencil size={14} />
             </button>
-            <button
-              onClick={() => setConfirmDelete(true)}
-              className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
-              title="Xóa nhóm"
-            >
-              <Trash2 size={14} />
-            </button>
+            {!team.is_default && (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                title="Xóa phòng ban"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -118,7 +120,7 @@ export default function TeamDetailPanel({
                 <button
                   onClick={() => onRemoveMember(team.id, m.agent_id)}
                   className="opacity-0 group-hover:opacity-100 p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
-                  title="Xóa khỏi nhóm"
+                  title="Xóa khỏi phòng ban"
                 >
                   <X size={14} />
                 </button>
@@ -141,13 +143,13 @@ export default function TeamDetailPanel({
           </button>
         </div>
         <p className="text-[11px] text-gray-400 mb-3">
-          Hội thoại mới từ kênh có <em>đúng một nhóm</em> sẽ tự gán cho nhóm đó.
-          Nếu kênh có nhiều nhóm, admin cần phân công thủ công.
+          Hội thoại mới từ kênh có <em>đúng một phòng ban</em> sẽ tự gán cho phòng ban đó.
+          Nếu kênh có nhiều phòng ban, admin cần phân công thủ công.
         </p>
 
         {team.channels.length === 0 ? (
           <div className="text-xs text-gray-400 italic py-3">
-            Chưa có kênh nào. Nhóm sẽ không tự nhận hội thoại mới.
+            Chưa có kênh nào. Phòng ban sẽ không tự nhận hội thoại mới.
           </div>
         ) : (
           <ul className="divide-y divide-gray-100">
@@ -170,7 +172,7 @@ export default function TeamDetailPanel({
                 <button
                   onClick={() => onRemoveChannel(team.id, c.channel_id)}
                   className="opacity-0 group-hover:opacity-100 p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
-                  title="Gỡ kênh khỏi nhóm"
+                  title="Gỡ kênh khỏi phòng ban"
                 >
                   <X size={14} />
                 </button>
@@ -195,7 +197,7 @@ export default function TeamDetailPanel({
       {/* Rename dialog */}
       {editing && (
         <TeamCreateDialog
-          title="Sửa nhóm"
+          title="Sửa phòng ban"
           initialName={team.name}
           initialDescription={team.description ?? ''}
           onClose={() => setEditing(false)}
@@ -228,10 +230,10 @@ export default function TeamDetailPanel({
             className="bg-white rounded-xl shadow-xl w-full max-w-sm mx-4 p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-sm font-bold text-gray-900 mb-1">Xóa nhóm?</h3>
+            <h3 className="text-sm font-bold text-gray-900 mb-1">Xóa phòng ban?</h3>
             <p className="text-xs text-gray-500 mb-4">
-              Các hội thoại đang gán vào nhóm sẽ chuyển về trạng thái chưa gán. Nhân viên hiện
-              tại trong nhóm sẽ không còn thấy những hội thoại đó.
+              Các hội thoại đang gán vào phòng ban sẽ chuyển về trạng thái chưa gán. Nhân viên hiện
+              tại trong phòng ban sẽ không còn thấy những hội thoại đó.
             </p>
             <div className="flex justify-end gap-2">
               <button

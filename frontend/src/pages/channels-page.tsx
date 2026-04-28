@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ExternalLink, Plus, MessageSquare, Radio, ChevronDown, ChevronRight, X } from 'lucide-react';
 import apiClient from '../api/api-client';
 import { WidgetConfig } from '../types';
+import { DEFAULT_APP_NAME } from '../lib/branding';
+import { useBrandName } from '../hooks/use-current-org';
 import ChannelsAppearanceTab from '../components/channels/channels-appearance-tab';
 import ChannelsBehaviorTab from '../components/channels/channels-behavior-tab';
 import ChannelsLeadFormTab from '../components/channels/channels-lead-form-tab';
@@ -18,7 +20,7 @@ import ChannelsCollapsibleSection from '../components/channels/channels-collapsi
 const DEFAULT_CONFIG: WidgetConfig = {
   welcome_message: 'Xin chào! Tôi có thể giúp gì cho bạn?',
   suggested_questions: ['Hỏi về thủ tục', 'Tra cứu hồ sơ', 'Liên hệ hỗ trợ'],
-  header_title: 'Tư vấn TTHC',
+  header_title: DEFAULT_APP_NAME,
   header_subtitle: 'Hỗ trợ 24/7',
   theme_color: '#2563EB',
   widget_position: 'bottom-right',
@@ -39,6 +41,7 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]['id'];
 
 export default function ChannelsPage() {
+  const brandName = useBrandName();
   const [channels, setChannels] = useState<WidgetConfig[]>([]);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [loadingChannels, setLoadingChannels] = useState(true);
@@ -192,6 +195,10 @@ export default function ChannelsPage() {
     try {
       const res = await apiClient.post<WidgetConfig>('/widget-config/create', {
         channel_name: name,
+        // Use current org name as the default widget header_title so new
+        // channels are pre-branded for the org. Existing widget configs keep
+        // their stored value (this only applies on creation).
+        header_title: brandName,
       });
       setChannels((prev) => [res.data, ...prev]);
       selectChannel(res.data);

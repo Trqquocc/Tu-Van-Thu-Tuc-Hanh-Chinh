@@ -15,6 +15,7 @@ from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.visitor import Visitor
 from app.services.auth import get_current_agent
+from app.services.org_context import get_current_org_id
 from app.services.permissions import Role, normalize_role
 
 router = APIRouter()
@@ -41,6 +42,7 @@ def _serialize_agent(a: Agent) -> dict:
 async def list_agents(
     role: Optional[str] = Query(default=None, description="Filter by role: agent|manager|admin"),
     current: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """List agents with optional role filter.
@@ -50,6 +52,8 @@ async def list_agents(
     current_role = normalize_role(current.role)
 
     stmt = select(Agent).order_by(Agent.created_at.asc())
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
     if current_role == Role.MANAGER:
         # Manager only sees Role 3
         stmt = stmt.where(Agent.role == "agent")
@@ -123,11 +127,14 @@ async def get_activity_log(
 async def get_agent_stats(
     agent_id: UUID,
     _agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Return performance stats for a specific agent."""
-    # Verify agent exists
-    agent_check = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    agent_check = await db.execute(stmt)
     if not agent_check.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Không tìm thấy agent")
 
@@ -168,10 +175,14 @@ async def get_agent_stats(
 async def get_agent(
     agent_id: UUID,
     _agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Get agent detail."""
-    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    result = await db.execute(stmt)
     agent = result.scalar_one_or_none()
     if not agent:
         raise HTTPException(status_code=404, detail="Không tìm thấy agent")
@@ -182,9 +193,18 @@ async def get_agent(
 async def get_agent_conversations(
     agent_id: UUID,
     _agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Get conversations assigned to this agent."""
+    # Verify agent is in scope before returning their conversations
+    agent_stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        agent_stmt = agent_stmt.where(Agent.organization_id == org_id)
+    agent_check = await db.execute(agent_stmt)
+    if not agent_check.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Không tìm thấy agent")
+
     result = await db.execute(
         select(Conversation)
         .options(selectinload(Conversation.visitor))

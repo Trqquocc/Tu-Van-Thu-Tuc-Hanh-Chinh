@@ -5,6 +5,7 @@ Enable/disable of Role 3 (agent) is also exposed to Role 2 (manager) via
 role check inside that handler.
 """
 
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,6 +18,7 @@ from app.models.agent import Agent
 from app.schemas.agent import AgentCreateRequest, AgentResetPasswordRequest, AgentRoleUpdateRequest
 from app.services.audit import audit
 from app.services.auth import get_current_agent, hash_password, require_admin
+from app.services.org_context import get_current_org_id
 from app.services.permissions import Role, normalize_role
 
 router = APIRouter()
@@ -44,6 +46,7 @@ def _serialize_agent(a: Agent) -> dict:
 async def create_agent(
     body: AgentCreateRequest,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new agent (admin only)."""
@@ -61,6 +64,9 @@ async def create_agent(
         full_name=body.full_name,
         role=body.role,
     )
+    # Assign to caller's org (super_admin in global view creates org-less agent — allowed)
+    if org_id is not None:
+        agent.organization_id = org_id
     db.add(agent)
     await db.commit()
     await db.refresh(agent)
@@ -73,6 +79,7 @@ async def set_agent_enabled(
     body: AgentEnabledRequest,
     request: Request,
     current: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Enable or disable an agent account.
@@ -83,7 +90,10 @@ async def set_agent_enabled(
     if current.id == agent_id:
         raise HTTPException(status_code=400, detail="Không thể vô hiệu hoá chính mình")
 
-    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    result = await db.execute(stmt)
     target = result.scalar_one_or_none()
     if not target:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
@@ -120,22 +130,27 @@ async def update_agent_role(
     agent_id: UUID,
     body: AgentRoleUpdateRequest,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Change agent role (admin only). Cannot demote last admin."""
     if body.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail="Vai trò không hợp lệ")
 
-    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    result = await db.execute(stmt)
     agent = result.scalar_one_or_none()
     if not agent:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
 
-    # Prevent demoting last admin
+    # Prevent demoting last admin in this org
     if agent.role == "admin" and body.role != "admin":
-        count_result = await db.execute(
-            select(func.count(Agent.id)).where(Agent.role == "admin", Agent.is_active.is_(True))
-        )
+        count_stmt = select(func.count(Agent.id)).where(Agent.role == "admin", Agent.is_active.is_(True))
+        if org_id is not None:
+            count_stmt = count_stmt.where(Agent.organization_id == org_id)
+        count_result = await db.execute(count_stmt)
         if (count_result.scalar() or 0) <= 1:
             raise HTTPException(status_code=400, detail="Không thể hạ quyền admin cuối cùng")
 
@@ -149,13 +164,17 @@ async def update_agent_role(
 async def toggle_agent_active(
     agent_id: UUID,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Activate/deactivate agent (admin only). Cannot deactivate self."""
     if admin.id == agent_id:
         raise HTTPException(status_code=400, detail="Không thể vô hiệu hóa chính mình")
 
-    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    result = await db.execute(stmt)
     agent = result.scalar_one_or_none()
     if not agent:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
@@ -170,13 +189,17 @@ async def toggle_agent_active(
 async def delete_agent(
     agent_id: UUID,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete agent (admin only). Cannot delete self."""
     if admin.id == agent_id:
         raise HTTPException(status_code=400, detail="Không thể xoá chính mình")
 
-    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    result = await db.execute(stmt)
     agent = result.scalar_one_or_none()
     if not agent:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")
@@ -191,13 +214,17 @@ async def reset_agent_password(
     agent_id: UUID,
     body: AgentResetPasswordRequest,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Reset agent password (admin only)."""
     if len(body.new_password) < 6:
         raise HTTPException(status_code=400, detail="Mật khẩu phải có ít nhất 6 ký tự")
 
-    result = await db.execute(select(Agent).where(Agent.id == agent_id))
+    stmt = select(Agent).where(Agent.id == agent_id)
+    if org_id is not None:
+        stmt = stmt.where(Agent.organization_id == org_id)
+    result = await db.execute(stmt)
     agent = result.scalar_one_or_none()
     if not agent:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhân viên")

@@ -9,12 +9,16 @@ from app.schemas.auth import (
     AgentResponse,
     LoginRequest,
     LoginResponse,
+    MeResponse,
+    OrganizationBrief,
     TwoFactorDisableRequest,
     TwoFactorEnableRequest,
     TwoFactorEnableResponse,
     TwoFactorSetupResponse,
     Verify2FARequest,
 )
+from app.models.organization import Organization
+from fastapi import Request
 from app.services.auth import create_access_token, get_current_agent, verify_password
 from app.services.system_settings import get_security_settings
 from app.services.two_factor import (
@@ -40,6 +44,30 @@ async def _load_agent(db: AsyncSession, agent_id) -> Agent:
     return agent
 
 
+async def _check_org_not_locked_or_deleted(db: AsyncSession, agent: Agent) -> None:
+    """Reject login if the agent's org is locked or soft-deleted.
+
+    super_admin has no org and is always allowed through.
+    """
+    if agent.role == "super_admin" or agent.organization_id is None:
+        return
+    org = (
+        await db.execute(select(Organization).where(Organization.id == agent.organization_id))
+    ).scalar_one_or_none()
+    if org is None:
+        return  # orphan — let normal auth continue; org integrity issue surfaced elsewhere
+    if org.status == "locked":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Đơn vị đã bị tạm khóa, không thể đăng nhập",
+        )
+    if org.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Đơn vị đã bị xóa",
+        )
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Agent).where(Agent.email == body.email))
@@ -49,6 +77,9 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email hoặc mật khẩu không đúng")
     if not agent.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đã bị vô hiệu hóa")
+
+    # Reject if org is locked or deleted
+    await _check_org_not_locked_or_deleted(db, agent)
 
     # Already has 2FA → request OTP step
     if agent.totp_enabled:
@@ -65,7 +96,7 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
             temp_token=create_temp_token(agent.id, TEMP_TOKEN_PURPOSE_SETUP),
         )
 
-    return LoginResponse(access_token=create_access_token(agent.id))
+    return LoginResponse(access_token=create_access_token(agent))
 
 
 @router.post("/login/verify-2fa", response_model=LoginResponse)
@@ -73,19 +104,22 @@ async def verify_2fa(body: Verify2FARequest, db: AsyncSession = Depends(get_db))
     agent_id = decode_temp_token(body.temp_token, TEMP_TOKEN_PURPOSE_2FA)
     agent = await _load_agent(db, agent_id)
 
+    # Re-check org status at 2FA completion — org may have been locked between steps
+    await _check_org_not_locked_or_deleted(db, agent)
+
     if not agent.totp_enabled or not agent.totp_secret:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="2FA chưa được kích hoạt")
 
     # Try TOTP first
     if verify_totp_code(agent.totp_secret, body.code):
-        return LoginResponse(access_token=create_access_token(agent.id))
+        return LoginResponse(access_token=create_access_token(agent))
 
     # Fallback: recovery code (one-time)
     remaining = consume_recovery_code(agent.recovery_codes or [], body.code)
     if remaining is not None:
         agent.recovery_codes = remaining
         await db.commit()
-        return LoginResponse(access_token=create_access_token(agent.id))
+        return LoginResponse(access_token=create_access_token(agent))
 
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Mã xác thực không đúng")
 
@@ -159,7 +193,7 @@ async def enable_2fa_from_temp(
     from fastapi.responses import JSONResponse
     return JSONResponse(
         {
-            "access_token": create_access_token(agent.id),
+            "access_token": create_access_token(agent),
             "token_type": "bearer",
             "recovery_codes": plain_codes,
         }
@@ -196,6 +230,33 @@ async def disable_2fa(
     return {"ok": True}
 
 
-@router.get("/me", response_model=AgentResponse)
-async def get_me(agent: Agent = Depends(get_current_agent)):
-    return agent
+@router.get("/me", response_model=MeResponse)
+async def get_me(
+    request: Request,
+    agent: Agent = Depends(get_current_agent),
+    db: AsyncSession = Depends(get_db),
+):
+    """Profile + (for super_admin) current impersonation context."""
+    home_org = None
+    if agent.organization_id is not None:
+        row = (await db.execute(select(Organization).where(Organization.id == agent.organization_id))).scalar_one_or_none()
+        home_org = OrganizationBrief.model_validate(row) if row else None
+
+    acting_org_id = getattr(request.state, "acting_org_id", None)
+    acting_org = None
+    if acting_org_id is not None:
+        row = (await db.execute(select(Organization).where(Organization.id == acting_org_id))).scalar_one_or_none()
+        acting_org = OrganizationBrief.model_validate(row) if row else None
+
+    return MeResponse(
+        id=agent.id,
+        email=agent.email,
+        full_name=agent.full_name,
+        role=agent.role,
+        organization_id=agent.organization_id,
+        organization=home_org,
+        is_active=agent.is_active,
+        totp_enabled=agent.totp_enabled,
+        acting_org_id=acting_org_id,
+        acting_organization=acting_org,
+    )

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/auth-context';
 import apiClient from '../api/api-client';
+import { DEFAULT_APP_NAME } from '../lib/branding';
 
 type LoginTab = 'email' | 'phone';
 type Step = 'credentials' | 'otp' | 'setup';
@@ -212,9 +213,9 @@ export default function LoginPage() {
             <div className="w-14 h-14 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/20 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-black/20">
               <span className="text-white text-2xl font-extrabold">T</span>
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">Tư vấn TTHC</h1>
+            <h1 className="text-2xl font-bold text-white tracking-tight">{DEFAULT_APP_NAME}</h1>
             <p className="text-blue-200/80 text-sm mt-1.5">
-              Hệ thống tư vấn thủ tục hành chính TP. Đà Nẵng
+              Nền tảng hỗ trợ đa kênh
             </p>
           </div>
 

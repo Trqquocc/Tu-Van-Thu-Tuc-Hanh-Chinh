@@ -48,6 +48,10 @@ from app.api.security_settings import router as security_settings_router
 from app.services.channels.token_scheduler import start_scheduler, stop_scheduler
 from app.ws.chat import router as ws_chat_router
 from app.ws.agent import router as ws_agent_router
+from app.api.super_admin.organizations import router as super_admin_orgs_router
+from app.api.super_admin.org_admins import router as super_admin_admins_router
+from app.api.super_admin.impersonate import router as super_admin_impersonate_router
+from app.api.super_admin.dashboard import router as super_admin_dashboard_router
 
 
 @asynccontextmanager
@@ -107,7 +111,7 @@ app.include_router(visitors_bulk_router, prefix="/api/visitors", tags=["Khách (
 app.include_router(visitors_public_router, prefix="/api/visitors", tags=["Khách (public)"])
 app.include_router(agents_router, prefix="/api/agents", tags=["Agent"])
 app.include_router(agents_admin_router, prefix="/api/agents", tags=["Agent Admin"])
-app.include_router(teams_router, prefix="/api/teams", tags=["Nhóm nhân viên"])
+app.include_router(teams_router, prefix="/api/teams", tags=["Phòng ban"])
 app.include_router(uploads_router, prefix="/api/uploads", tags=["Upload"])
 app.include_router(kb_router, prefix="/api/knowledge-base", tags=["Knowledge Base"])
 app.include_router(coze_bots_router)
@@ -123,6 +127,12 @@ app.include_router(webhooks_facebook_router, tags=["Webhooks"])
 app.include_router(webhooks_zalo_router, tags=["Webhooks"])
 app.include_router(alerts_router, tags=["Alerts"])
 app.include_router(audit_logs_router, tags=["Audit"])
+
+# Super-admin (multi-tenant management)
+app.include_router(super_admin_orgs_router, prefix="/api/super-admin/organizations", tags=["Super Admin: Organizations"])
+app.include_router(super_admin_admins_router, prefix="/api/super-admin/organizations", tags=["Super Admin: Org Admins"])
+app.include_router(super_admin_impersonate_router, prefix="/api/super-admin/impersonate", tags=["Super Admin: Impersonate"])
+app.include_router(super_admin_dashboard_router, prefix="/api/super-admin/dashboard", tags=["Super Admin: Dashboard"])
 
 # WebSocket
 app.include_router(ws_chat_router)

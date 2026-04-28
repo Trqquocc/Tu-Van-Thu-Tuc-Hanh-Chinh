@@ -17,6 +17,7 @@ import logging
 import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 from uuid import UUID
 
 import httpx
@@ -33,9 +34,11 @@ from app.models.connection import Connection
 from app.models.facebook_app import FacebookApp
 from app.models.oauth_pending import OAuthPending
 from app.models.oauth_state import OAuthState
+from app.models.widget_config import WidgetConfig
 from app.services.audit import audit
 from app.services.auth import get_current_agent, require_admin
 from app.services.channels.crypto import decrypt, encrypt
+from app.services.org_context import get_current_org_id
 from app.services.channels.facebook import (
     fb_debug_token_expiry,
     fb_subscribe_page_webhook,
@@ -124,8 +127,23 @@ async def _pop_state(db, state: str) -> OAuthState | None:
     return snapshot
 
 
+async def _assert_channel_org(db, channel_id: UUID, org_id: Optional[UUID]) -> None:
+    """Raise 404 if the channel does not belong to org_id (when org_id is set)."""
+    if org_id is None:
+        return
+    widget = await db.get(WidgetConfig, channel_id)
+    if not widget or widget.organization_id != org_id:
+        raise HTTPException(404, "Channel not found")
+
+
 @router.get("/api/channels/{channel_id}/integrations")
-async def list_integrations(channel_id: UUID, db=Depends(get_db), _=Depends(require_admin)):
+async def list_integrations(
+    channel_id: UUID,
+    db=Depends(get_db),
+    _=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
+):
+    await _assert_channel_org(db, channel_id, org_id)
     rows = (
         await db.execute(select(ChannelIntegration).where(ChannelIntegration.channel_id == channel_id))
     ).scalars().all()
@@ -139,7 +157,9 @@ async def delete_integration(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
+    await _assert_channel_org(db, channel_id, org_id)
     r = await db.execute(
         select(ChannelIntegration).where(
             ChannelIntegration.channel_id == channel_id, ChannelIntegration.platform == platform
@@ -165,8 +185,10 @@ async def manual_refresh(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Trigger an immediate refresh across all due integrations."""
+    await _assert_channel_org(db, channel_id, org_id)
     await audit(
         db, agent, "channel.integration.refresh_manual",
         target_type="channel_integration", target_id=None,
@@ -187,7 +209,9 @@ async def oauth_start(
     body: OAuthStartBody,
     db=Depends(get_db),
     _=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
+    await _assert_channel_org(db, channel_id, org_id)
     if platform not in ("facebook", "zalo"):
         raise HTTPException(400, "Unknown platform")
 
@@ -417,7 +441,9 @@ async def fb_select_page(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
+    await _assert_channel_org(db, channel_id, org_id)
     row = await db.get(OAuthPending, body.pending_id)
     if not row or row.is_expired() or row.platform != "facebook":
         raise HTTPException(404, "Pending session not found or expired")
@@ -496,6 +522,7 @@ async def fb_manual_connect(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Manual FB connect — user supplies page_id + page_access_token.
 
@@ -503,6 +530,7 @@ async def fb_manual_connect(
     or raw app_id/app_secret. Backend verifies the token, computes expiry via
     debug_token, auto-subscribes the webhook, generates a verify_token.
     """
+    await _assert_channel_org(db, channel_id, org_id)
     # Resolve app credentials — connection_id preferred; facebook_app_id is deprecated alias
     resolved_connection_id = None
     resolved_fb_app_id = None

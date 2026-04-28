@@ -3,6 +3,7 @@
 import logging
 import uuid
 from pathlib import Path
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -14,6 +15,7 @@ from app.database import get_db
 from app.models.agent import Agent
 from app.models.knowledge_base import KnowledgeBaseArticle
 from app.services.auth import get_current_agent
+from app.services.org_context import get_current_org_id
 from app.services.permission_service import require_capability
 
 logger = logging.getLogger(__name__)
@@ -63,10 +65,13 @@ async def list_articles(
     category: str | None = None,
     status: str | None = None,
     _agent: Agent = Depends(require_capability("kb.view")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """List knowledge base articles with optional search."""
     query = select(KnowledgeBaseArticle)
+    if org_id is not None:
+        query = query.where(KnowledgeBaseArticle.organization_id == org_id)
 
     if q:
         query = query.where(
@@ -90,11 +95,13 @@ async def list_articles(
 async def get_article(
     article_id: UUID,
     _agent: Agent = Depends(require_capability("kb.view")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
-    )
+    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    if org_id is not None:
+        stmt = stmt.where(KnowledgeBaseArticle.organization_id == org_id)
+    result = await db.execute(stmt)
     article = result.scalar_one_or_none()
     if not article:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
@@ -105,6 +112,7 @@ async def get_article(
 async def create_article(
     body: ArticleCreateRequest,
     _agent: Agent = Depends(require_capability("kb.edit")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     if body.status not in ("draft", "published"):
@@ -118,6 +126,8 @@ async def create_article(
         widget_ids=body.widget_ids,
         status=body.status,
     )
+    if org_id is not None:
+        article.organization_id = org_id
     db.add(article)
     await db.commit()
     await db.refresh(article)
@@ -129,11 +139,13 @@ async def update_article(
     article_id: UUID,
     body: ArticleUpdateRequest,
     _agent: Agent = Depends(require_capability("kb.edit")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
-    )
+    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    if org_id is not None:
+        stmt = stmt.where(KnowledgeBaseArticle.organization_id == org_id)
+    result = await db.execute(stmt)
     article = result.scalar_one_or_none()
     if not article:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
@@ -154,11 +166,13 @@ async def update_article(
 async def delete_article(
     article_id: UUID,
     _agent: Agent = Depends(require_capability("kb.edit")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
-    )
+    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    if org_id is not None:
+        stmt = stmt.where(KnowledgeBaseArticle.organization_id == org_id)
+    result = await db.execute(stmt)
     article = result.scalar_one_or_none()
     if not article:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
@@ -173,12 +187,14 @@ async def upload_file_to_article(
     article_id: UUID,
     file: UploadFile = File(...),
     _agent: Agent = Depends(require_capability("kb.edit")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload a file and attach its URL to the article."""
-    result = await db.execute(
-        select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
-    )
+    stmt = select(KnowledgeBaseArticle).where(KnowledgeBaseArticle.id == article_id)
+    if org_id is not None:
+        stmt = stmt.where(KnowledgeBaseArticle.organization_id == org_id)
+    result = await db.execute(stmt)
     article = result.scalar_one_or_none()
     if not article:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")

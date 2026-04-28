@@ -15,7 +15,7 @@ export default function TeamCreateDialog({
   onSubmit,
   initialName = '',
   initialDescription = '',
-  title = 'Tạo nhóm mới',
+  title = 'Tạo phòng ban mới',
 }: Props) {
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
@@ -25,7 +25,7 @@ export default function TeamCreateDialog({
   async function handleSubmit() {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('Tên nhóm không được để trống');
+      setError('Tên phòng ban không được để trống');
       return;
     }
     setSubmitting(true);
@@ -35,7 +35,7 @@ export default function TeamCreateDialog({
     } catch (err) {
       const msg =
         (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-        'Không thể lưu nhóm';
+        'Không thể lưu phòng ban';
       setError(msg);
       setSubmitting(false);
     }
@@ -56,12 +56,12 @@ export default function TeamCreateDialog({
 
         <div className="px-5 py-4 space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-gray-600 mb-1">Tên nhóm *</label>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Tên phòng ban *</label>
             <input
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Hỗ trợ Web / Nhóm OA Zalo ..."
+              placeholder="Hỗ trợ Web / Phòng OA Zalo ..."
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
             />
           </div>
@@ -71,7 +71,7 @@ export default function TeamCreateDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
-              placeholder="Phạm vi / nhiệm vụ của nhóm..."
+              placeholder="Phạm vi / nhiệm vụ của phòng ban..."
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 resize-none"
             />
           </div>

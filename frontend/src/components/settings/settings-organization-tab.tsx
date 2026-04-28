@@ -1,6 +1,7 @@
 // Settings organization tab: org name, description, logo upload – persisted to localStorage
 import { useState, useRef, ChangeEvent } from 'react';
 import { Camera } from 'lucide-react';
+import { DEFAULT_APP_NAME } from '../../lib/branding';
 
 const STORAGE_KEY = 'org_settings';
 
@@ -15,7 +16,7 @@ function load(): OrgSettings {
     const s = localStorage.getItem(STORAGE_KEY);
     if (s) return JSON.parse(s);
   } catch { /* ignore */ }
-  return { name: 'Tư vấn TTHC', description: '', logoUrl: null };
+  return { name: DEFAULT_APP_NAME, description: '', logoUrl: null };
 }
 
 export default function SettingsOrganizationTab() {

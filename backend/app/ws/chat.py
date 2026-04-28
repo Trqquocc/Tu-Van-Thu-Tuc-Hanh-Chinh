@@ -15,10 +15,10 @@ from app.services.team_scope import conversation_broadcast_target_ids
 from app.ws.manager import manager
 
 
-async def _broadcast_for_conversation(db, conv_team_id, data: dict) -> None:
+async def _broadcast_for_conversation(db, conv_team_id, org_id: str | None, data: dict) -> None:
     targets = await conversation_broadcast_target_ids(db, conv_team_id)
     if targets is None:
-        await manager.broadcast_to_agents(data)
+        await manager.broadcast_to_agents(data, org_id=org_id)
     else:
         await manager.broadcast_to_agent_ids(targets, data)
 
@@ -35,6 +35,8 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
         # An "init" message from the test page may override it with custom credentials.
         service: CozeService | None = None
 
+        # Resolve org_id for scoping WS broadcasts to the correct org.
+        conv_org_id: str | None = None
         async with async_session() as db:
             visitor = await get_or_create_visitor(db, session_id)
             conversation, is_new = await get_or_create_conversation(db, visitor, channel_id=channel_id)
@@ -44,7 +46,7 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
 
             # Notify agents about new conversation so it appears in inbox
             if is_new:
-                # Load channel relationship for channel_name
+                # Load channel relationship for channel_name + organization_id
                 from sqlalchemy.orm import selectinload
                 from app.models.conversation import Conversation as ConvModel
                 result = await db.execute(
@@ -53,6 +55,8 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                     .where(ConvModel.id == conv_id)
                 )
                 fresh_conv = result.scalar_one()
+                if fresh_conv.channel and fresh_conv.channel.organization_id:
+                    conv_org_id = str(fresh_conv.channel.organization_id)
                 await manager.broadcast_to_agents({
                     "type": "new_conversation",
                     "data": {
@@ -72,7 +76,18 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                         "channel_id": str(fresh_conv.channel_id) if fresh_conv.channel_id else None,
                         "channel_name": fresh_conv.channel.channel_name if fresh_conv.channel else None,
                     },
-                })
+                }, org_id=conv_org_id)
+
+        # If conv_org_id wasn't resolved (existing conversation), load it now.
+        if conv_org_id is None and conversation.channel_id is not None:
+            from app.models.widget_config import WidgetConfig
+            async with async_session() as db_org:
+                r = await db_org.execute(
+                    select(WidgetConfig.organization_id).where(WidgetConfig.id == conversation.channel_id)
+                )
+                row = r.scalar_one_or_none()
+                if row:
+                    conv_org_id = str(row)
 
         while True:
             raw = await ws.receive_text()
@@ -97,10 +112,10 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
             if not content:
                 continue
 
-            # Resolve per-connection service on first real message
+            # Resolve per-connection service on first real message (scoped by org)
             if service is None:
                 async with async_session() as db:
-                    service = await get_active_coze_service(db)
+                    service = await get_active_coze_service(db, organization_id=conv_org_id)
 
             # Create Coze conversation lazily after service is resolved
             if not coze_conv_id:
@@ -125,7 +140,7 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                 result = await db.execute(select(Conversation).where(Conversation.id == conv_id))
                 conversation = result.scalar_one()
 
-                await _broadcast_for_conversation(db, conversation.assigned_team_id, {
+                await _broadcast_for_conversation(db, conversation.assigned_team_id, conv_org_id, {
                     "type": "new_message",
                     "conversation_id": str(conv_id),
                     "message": {
@@ -166,6 +181,7 @@ async def websocket_chat(ws: WebSocket, session_id: str, channel_id: str | None 
                         await _broadcast_for_conversation(
                             db_bcast,
                             conversation.assigned_team_id,
+                            conv_org_id,
                             {
                                 "type": "new_message",
                                 "conversation_id": str(conv_id),

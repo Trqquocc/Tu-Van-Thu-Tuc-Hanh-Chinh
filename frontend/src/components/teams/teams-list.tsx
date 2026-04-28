@@ -16,7 +16,7 @@ export default function TeamsList({ teams, selectedId, loading, onSelect }: Prop
   if (teams.length === 0) {
     return (
       <div className="px-4 py-6 text-xs text-gray-400 italic text-center">
-        Chưa có nhóm nào. Bấm “+” để tạo nhóm đầu tiên.
+        Chưa có phòng ban nào. Bấm “+” để tạo phòng ban đầu tiên.
       </div>
     );
   }
@@ -34,7 +34,14 @@ export default function TeamsList({ teams, selectedId, loading, onSelect }: Prop
               : 'text-gray-700 hover:bg-gray-50',
           ].join(' ')}
         >
-          <span className="truncate">{team.name}</span>
+          <span className="truncate flex items-center gap-1.5">
+            {team.name}
+            {team.is_default && (
+              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold flex-shrink-0">
+                Mặc định
+              </span>
+            )}
+          </span>
           <span
             className={[
               'text-[10px] px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0',

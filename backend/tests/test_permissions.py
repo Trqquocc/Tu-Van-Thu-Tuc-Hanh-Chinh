@@ -75,3 +75,26 @@ def test_capability_map_returns_dict_covering_keys():
 def test_capability_map_admin_all_true():
     cmap = capability_map(Role.ADMIN)
     assert all(cmap.values())
+
+
+# ---------------------------------------------------------------------------
+# super_admin (Phase 02 — multi-tenant pivot)
+# ---------------------------------------------------------------------------
+
+
+def test_super_admin_has_everything():
+    assert has_capability(Role.SUPER_ADMIN, "anything.random.key")
+    assert has_capability(Role.SUPER_ADMIN, "conversation.hard_delete")
+    assert has_capability(Role.SUPER_ADMIN, "bot.view_credentials")
+    assert has_capability(Role.SUPER_ADMIN, "agent.create")
+
+
+def test_super_admin_capability_map_all_true():
+    cmap = capability_map(Role.SUPER_ADMIN)
+    assert all(cmap.values())
+
+
+def test_normalize_role_super_admin():
+    assert normalize_role("super_admin") == Role.SUPER_ADMIN
+    # legacy / unknown still falls back to agent for safety
+    assert normalize_role("superadmin") == Role.AGENT

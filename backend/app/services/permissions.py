@@ -14,6 +14,9 @@ from enum import Enum
 
 
 class Role(str, Enum):
+    # Toàn quyền hệ thống — bypass org scope, manage all organizations.
+    SUPER_ADMIN = "super_admin"
+    # Quản trị viên đơn vị — full power within own organization only.
     ADMIN = "admin"
     MANAGER = "manager"
     AGENT = "agent"
@@ -56,6 +59,8 @@ MANAGER_CONFIG_KEYS: dict[str, str] = {
 # Hard-coded role grants — these are never togglable. "*" means everything.
 # ---------------------------------------------------------------------------
 ROLE_CAPABILITIES: dict[Role, set[str]] = {
+    # super_admin = ADMIN superset; bypass is enforced in has_capability().
+    Role.SUPER_ADMIN: {"*"},
     Role.ADMIN: {"*"},
     Role.MANAGER: {
         "conversation.reply",
@@ -103,7 +108,7 @@ def has_capability(role: Role, key: str, overrides: dict[str, bool] | None = Non
     Admin = everything.
     Manager/Agent = hard-coded grants + (for agent) togglable keys respect overrides.
     """
-    if role == Role.ADMIN:
+    if role in (Role.SUPER_ADMIN, Role.ADMIN):
         return True
 
     granted = ROLE_CAPABILITIES.get(role, set())

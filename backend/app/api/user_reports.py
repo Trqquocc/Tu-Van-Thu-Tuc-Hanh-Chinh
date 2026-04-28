@@ -5,6 +5,7 @@ Distinct from reports.py / reports_queries.py which are analytics endpoints.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -17,6 +18,7 @@ from app.models.agent import Agent
 from app.models.user_report import UserReport
 from app.services.audit import audit
 from app.services.auth import get_current_agent
+from app.services.org_context import get_current_org_id
 from app.services.permission_service import require_capability
 from app.services.permissions import Role, normalize_role
 
@@ -67,6 +69,7 @@ async def submit_report(
     body: ReportCreate,
     request: Request,
     author: Agent = Depends(require_capability("report.submit")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Role 3 submits a report up to Role 2."""
@@ -81,6 +84,8 @@ async def submit_report(
         context=body.context,
         status="open",
     )
+    if org_id is not None:
+        row.organization_id = org_id
     db.add(row)
     await audit(
         db, author, "report.submit",
@@ -98,6 +103,7 @@ async def list_reports(
     mine: bool = Query(default=False, description="Only reports authored by current user"),
     status: str | None = Query(default=None),
     current: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """List reports.
@@ -107,6 +113,8 @@ async def list_reports(
     """
     role = normalize_role(current.role)
     stmt = select(UserReport).order_by(UserReport.created_at.desc())
+    if org_id is not None:
+        stmt = stmt.where(UserReport.organization_id == org_id)
 
     if role == Role.AGENT or mine:
         stmt = stmt.where(UserReport.author_id == current.id)
@@ -124,9 +132,13 @@ async def list_reports(
 async def get_report(
     report_id: UUID,
     current: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(UserReport).where(UserReport.id == report_id))
+    stmt = select(UserReport).where(UserReport.id == report_id)
+    if org_id is not None:
+        stmt = stmt.where(UserReport.organization_id == org_id)
+    result = await db.execute(stmt)
     row = result.scalar_one_or_none()
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy báo cáo")
@@ -142,10 +154,14 @@ async def assign_report(
     report_id: UUID,
     request: Request,
     current: Agent = Depends(require_capability("report.handle_inbox")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Role 2 self-assigns. Auto-transitions open → in_progress."""
-    result = await db.execute(select(UserReport).where(UserReport.id == report_id))
+    stmt = select(UserReport).where(UserReport.id == report_id)
+    if org_id is not None:
+        stmt = stmt.where(UserReport.organization_id == org_id)
+    result = await db.execute(stmt)
     row = result.scalar_one_or_none()
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy báo cáo")
@@ -170,6 +186,7 @@ async def update_report_status(
     body: ReportStatusUpdate,
     request: Request,
     current: Agent = Depends(require_capability("report.handle_inbox")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Resolve or dismiss a report — requires resolution text."""
@@ -178,7 +195,10 @@ async def update_report_status(
     if body.status in {"resolved", "dismissed"} and not (body.resolution and body.resolution.strip()):
         raise HTTPException(status_code=400, detail="Cần nhập lý do/giải pháp")
 
-    result = await db.execute(select(UserReport).where(UserReport.id == report_id))
+    stmt = select(UserReport).where(UserReport.id == report_id)
+    if org_id is not None:
+        stmt = stmt.where(UserReport.organization_id == org_id)
+    result = await db.execute(stmt)
     row = result.scalar_one_or_none()
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy báo cáo")

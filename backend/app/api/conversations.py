@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,9 +12,11 @@ from app.database import get_db
 from app.models.agent import Agent
 from app.models.agent_team import AgentTeam
 from app.models.conversation import Conversation
+from app.models.widget_config import WidgetConfig
 from app.schemas.conversation import ConversationDetailResponse, ConversationResponse
 from app.services.auth import get_current_agent
 from app.services.conversation import get_conversation_with_messages, list_conversations
+from app.services.org_context import get_current_org_id
 from app.services.permission_service import require_capability
 from app.services.team_scope import (
     agent_team_ids,
@@ -49,25 +52,36 @@ async def _scoped_broadcast(db, conv_team_id, payload: dict) -> None:
 async def get_conversations(
     status_filter: str | None = Query(None, alias="status"),
     agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     # Team-scoped visibility temporarily disabled — everyone sees all
     # conversations until the Teams feature is re-enabled (see
     # frontend/src/config/feature-flags.ts TEAMS_ENABLED).
     _ = agent  # kept for future re-scoping
-    items = await list_conversations(db, status_filter=status_filter, visible_team_ids=None)
+    items = await list_conversations(db, status_filter=status_filter, visible_team_ids=None, organization_id=org_id)
     return items
+
+
+async def _assert_conv_org(conv: Conversation, org_id: Optional[UUID]) -> None:
+    """Raise 404 if org_id is set and the conversation's channel belongs to a different org."""
+    if org_id is None:
+        return
+    if conv.channel and conv.channel.organization_id != org_id:
+        raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
 
 
 @router.get("/{conversation_id}", response_model=ConversationDetailResponse)
 async def get_conversation(
     conversation_id: UUID,
     agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     conv = await get_conversation_with_messages(db, conversation_id)
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     # Build agent name lookup for messages sent by agents
     agent_ids = {m.sender_id for m in conv.messages if m.sender_type == "agent" and m.sender_id}
@@ -109,13 +123,17 @@ async def set_topic(
     conversation_id: UUID,
     body: TopicRequest,
     agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Set or update conversation topic."""
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     conv.topic = body.topic.strip() or None
     await db.commit()
@@ -131,13 +149,17 @@ async def assign_conversation(
     conversation_id: UUID,
     body: AssignRequest | None = None,
     agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Assign conversation to an agent. If agent_id not provided, assign to current agent."""
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
     if conv.status == "closed":
         raise HTTPException(status_code=400, detail="Hội thoại đã đóng")
 
@@ -181,6 +203,7 @@ async def assign_conversation_team(
     conversation_id: UUID,
     body: AssignTeamRequest,
     agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Assign the conversation to a team (or ``null`` to unassign).
@@ -188,10 +211,13 @@ async def assign_conversation_team(
     Broadcasts to the previous team + the new team + admins so every side
     updates its list in real time (previous members must lose the row).
     """
-    r = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    r = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = r.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     previous_team_id = conv.assigned_team_id
     new_team_name: str | None = None
@@ -237,12 +263,16 @@ async def assign_conversation_team(
 async def return_to_bot(
     conversation_id: UUID,
     agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     conv.status = "bot"
     conv.assigned_agent_id = None
@@ -269,12 +299,16 @@ async def return_to_bot(
 async def close_conversation(
     conversation_id: UUID,
     agent: Agent = Depends(require_capability("conversation.close")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     conv.status = "closed"
     conv.closed_at = datetime.now(timezone.utc)
@@ -299,13 +333,17 @@ async def close_conversation(
 async def mark_spam(
     conversation_id: UUID,
     agent: Agent = Depends(require_capability("conversation.mark_spam")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Mark conversation as spam."""
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     conv.status = "spam"
     conv.assigned_agent_id = None
@@ -331,13 +369,17 @@ async def mark_spam(
 async def unmark_spam(
     conversation_id: UUID,
     agent: Agent = Depends(require_capability("conversation.mark_spam")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Remove spam mark, return to bot."""
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
     if conv.status != "spam":
         raise HTTPException(status_code=400, detail="Hội thoại không phải spam")
 
@@ -357,13 +399,17 @@ async def unmark_spam(
 async def reopen_conversation(
     conversation_id: UUID,
     agent: Agent = Depends(require_capability("conversation.reopen")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Reopen a closed or spam conversation, return to bot."""
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
     if conv.status not in ("closed", "spam"):
         raise HTTPException(status_code=400, detail="Chỉ mở lại hội thoại đã đóng hoặc spam")
 
@@ -387,13 +433,17 @@ async def reopen_conversation(
 async def delete_conversation(
     conversation_id: UUID,
     agent: Agent = Depends(require_capability("conversation.hard_delete")),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a conversation and its messages (admin only — capability is admin-gated)."""
-    result = await db.execute(select(Conversation).where(Conversation.id == conversation_id))
+    result = await db.execute(
+        select(Conversation).options(selectinload(Conversation.channel)).where(Conversation.id == conversation_id)
+    )
     conv = result.scalar_one_or_none()
     if not conv:
         raise HTTPException(status_code=404, detail="Không tìm thấy hội thoại")
+    await _assert_conv_org(conv, org_id)
 
     # Capture team id BEFORE deletion so we know who to notify
     conv_team_id = conv.assigned_team_id

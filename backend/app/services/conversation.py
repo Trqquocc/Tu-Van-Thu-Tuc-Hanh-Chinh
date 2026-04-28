@@ -1,3 +1,4 @@
+from typing import Optional
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -7,6 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.visitor import Visitor
+from app.models.widget_config import WidgetConfig
 
 
 async def get_or_create_visitor(db: AsyncSession, session_id: str) -> Visitor:
@@ -77,12 +79,16 @@ async def list_conversations(
     status_filter: str | None = None,
     agent_id: UUID | None = None,
     visible_team_ids: list[UUID] | None = None,
+    organization_id: Optional[UUID] = None,
 ) -> list[dict]:
     """List conversations with last message preview.
 
     If ``visible_team_ids`` is a list (possibly empty), apply the scoped-visibility
     rule: only conversations with ``assigned_team_id`` NULL or in the list are
     returned. Pass ``None`` to disable the filter (e.g. admin callers).
+
+    If ``organization_id`` is set, only conversations whose channel belongs to
+    that org are returned. Pass ``None`` for super_admin global view.
     """
     from app.models.agent import Agent  # noqa: F401  (kept for import side-effect)
     query = (
@@ -94,6 +100,10 @@ async def list_conversations(
             selectinload(Conversation.assigned_team),
         )
     )
+    if organization_id is not None:
+        query = query.join(WidgetConfig, WidgetConfig.id == Conversation.channel_id).where(
+            WidgetConfig.organization_id == organization_id
+        )
     if status_filter:
         query = query.where(Conversation.status == status_filter)
     if agent_id:

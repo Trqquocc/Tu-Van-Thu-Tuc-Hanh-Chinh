@@ -102,6 +102,6 @@ async def zalo_event(zalo_app_id: str, request: Request):
                 zalo_app_id, oa_id,
             )
             continue
-        await ingest_inbound(integration, msg)
+        await ingest_inbound(integration, msg, org_id=conn.organization_id)
         delivered += 1
     return {"ok": True, "delivered": delivered}

@@ -1,3 +1,4 @@
+from app.models.organization import Organization
 from app.models.visitor import Visitor
 from app.models.agent import Agent
 from app.models.conversation import Conversation
@@ -19,4 +20,4 @@ from app.models.channel_team import ChannelTeam
 from app.models.permission_override import PermissionOverride
 from app.models.user_report import UserReport
 
-__all__ = ["Visitor", "Agent", "Conversation", "Message", "WidgetConfig", "KnowledgeBaseArticle", "CozeBot", "SystemSetting", "ChannelIntegration", "SystemAlert", "OAuthState", "OAuthPending", "WebhookEvent", "AuditLog", "FacebookApp", "Connection", "AgentTeam", "AgentTeamMember", "ChannelTeam", "PermissionOverride", "UserReport"]
+__all__ = ["Organization", "Visitor", "Agent", "Conversation", "Message", "WidgetConfig", "KnowledgeBaseArticle", "CozeBot", "SystemSetting", "ChannelIntegration", "SystemAlert", "OAuthState", "OAuthPending", "WebhookEvent", "AuditLog", "FacebookApp", "Connection", "AgentTeam", "AgentTeamMember", "ChannelTeam", "PermissionOverride", "UserReport"]

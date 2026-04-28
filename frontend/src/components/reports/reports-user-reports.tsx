@@ -276,7 +276,7 @@ export default function ReportsUserReports() {
   const { currentAgent } = useAuth();
   const role = (currentAgent?.role || 'agent') as Role;
   const { has } = useCapabilities();
-  const canHandle = role === 'admin' || role === 'manager';
+  const canHandle = role === 'admin' || role === 'super_admin' || role === 'manager';
   const canSubmit = has('report.submit');
   const [rows, setRows] = useState<UserReport[]>([]);
   const [loading, setLoading] = useState(true);

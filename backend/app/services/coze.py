@@ -179,17 +179,22 @@ def _extract_content(event: dict) -> str:
 coze_service = CozeService()
 
 
-async def get_active_coze_service(db: AsyncSession) -> CozeService:
-    """Return a CozeService for the currently active DB bot, or the env-based singleton.
+async def get_active_coze_service(
+    db: AsyncSession,
+    organization_id=None,
+) -> CozeService:
+    """Return a CozeService for the active bot in the given org, or env singleton.
 
-    Allows gradual migration from env-var config to DB-managed multi-bot config:
-    - If an active CozeBot row exists in DB, use its credentials.
-    - Otherwise fall back to the module-level singleton (env vars).
+    When organization_id is provided, looks for an active bot scoped to that org
+    first; falls back to the env-based singleton if none found.
     """
-    # Import here to avoid circular imports (models → services chain)
     from app.models.coze_bot import CozeBot  # noqa: PLC0415
 
-    result = await db.execute(select(CozeBot).where(CozeBot.is_active.is_(True)).limit(1))
+    stmt = select(CozeBot).where(CozeBot.is_active.is_(True))
+    if organization_id is not None:
+        stmt = stmt.where(CozeBot.organization_id == organization_id)
+    stmt = stmt.limit(1)
+    result = await db.execute(stmt)
     active_bot = result.scalar_one_or_none()
 
     if active_bot:

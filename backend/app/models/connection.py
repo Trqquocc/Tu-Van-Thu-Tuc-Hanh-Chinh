@@ -8,7 +8,7 @@ ChannelIntegration rows via the `connection_id` FK.
 """
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.models.base import Base, TimestampMixin
@@ -46,8 +46,15 @@ class Connection(Base, TimestampMixin):
     webhook_subscribed = Column(Boolean, nullable=False, default=False)
     meta = Column(JSONB, nullable=False, default=dict)
 
-    # Reserved for future multi-tenancy; kept NULL for all rows in Phase 01.
+    # Legacy column from earlier multi-tenancy attempt; kept nullable for backward compat.
     tenant_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    # Owning organization (tenant). Required after backfill migration.
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
 
     # updated_at with onupdate trigger (created_at comes from TimestampMixin)
     updated_at = Column(

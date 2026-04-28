@@ -9,7 +9,7 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import apiClient from '../api/api-client';
-import { CapabilityResponse, Role } from '../config/permissions';
+import { CapabilityResponse, isFullAccessRole, Role } from '../config/permissions';
 import { useAuth } from './auth-context';
 
 interface CapabilitiesContextValue {
@@ -65,7 +65,8 @@ export function CapabilitiesProvider({ children }: { children: React.ReactNode }
 
   const has = useCallback(
     (key: string) => {
-      if (state.role === 'admin') return true;
+      // super_admin + admin (org-level) both have full access.
+      if (isFullAccessRole(state.role)) return true;
       return Boolean(state.capabilities[key]);
     },
     [state.role, state.capabilities]

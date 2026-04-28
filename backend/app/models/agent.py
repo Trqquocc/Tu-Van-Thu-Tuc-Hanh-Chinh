@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, Column, String
+from sqlalchemy import Boolean, Column, ForeignKey, String
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
@@ -14,7 +14,16 @@ class Agent(Base, TimestampMixin):
     email = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     full_name = Column(String(100), nullable=False)
-    role = Column(String(20), default="agent")  # 'agent' | 'admin'
+    # 'super_admin' | 'admin' | 'manager' | 'agent'
+    # super_admin spans all orgs; others are scoped to organization_id.
+    role = Column(String(20), default="agent")
+    # NULL for super_admin (global); required for any other role at app layer.
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
     is_active = Column(Boolean, default=True)
     avatar_url = Column(String(500), nullable=True)
 

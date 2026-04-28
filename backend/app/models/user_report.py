@@ -12,6 +12,13 @@ class UserReport(Base):
     __tablename__ = "user_reports"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # Owning organization (tenant). Required after backfill migration.
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     author_id = Column(UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True)
     type = Column(String(32), nullable=False)            # 'bug' | 'escalation' | 'request' | 'feedback'
     subject = Column(String(200), nullable=False)

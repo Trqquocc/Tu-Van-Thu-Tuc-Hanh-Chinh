@@ -13,6 +13,7 @@ Endpoints:
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -29,6 +30,7 @@ from app.models.widget_config import WidgetConfig
 from app.services.audit import audit
 from app.services.auth import get_current_agent, require_admin
 from app.services.channels.crypto import encrypt
+from app.services.org_context import get_current_org_id
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -124,6 +126,7 @@ async def list_connections(
     platform: str | None = Query(default=None, description="Filter by platform: facebook|zalo"),
     db=Depends(get_db),
     _=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """List all connections. Optionally filter by platform."""
     q = select(Connection).order_by(Connection.created_at.desc())
@@ -131,6 +134,8 @@ async def list_connections(
         if platform not in VALID_PLATFORMS:
             raise HTTPException(400, f"platform must be one of: {', '.join(sorted(VALID_PLATFORMS))}")
         q = q.where(Connection.platform == platform)
+    if org_id is not None:
+        q = q.where(Connection.organization_id == org_id)
 
     connections = (await db.execute(q)).scalars().all()
     counts = await _channel_count_map(db)
@@ -143,6 +148,7 @@ async def create_connection(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Create a new platform Connection (Facebook or Zalo)."""
     if body.platform not in VALID_PLATFORMS:
@@ -177,6 +183,8 @@ async def create_connection(
         app_secret_enc=encrypt(body.app_secret),
         verify_token=verify_token,
     )
+    if org_id is not None:
+        conn.organization_id = org_id
     db.add(conn)
     await db.flush()  # populate id + created_at before audit
 
@@ -196,9 +204,12 @@ async def get_connection(
     conn_id: UUID,
     db=Depends(get_db),
     _=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Get a single connection by UUID, including its channel count."""
     conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
     counts = await _channel_count_map(db)
     return _serialize(conn, counts.get(str(conn.id), 0))
 
@@ -210,9 +221,12 @@ async def update_connection(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Update name, app_secret, or status of a connection."""
     conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
     changes: dict = {}
 
     if body.name is not None:
@@ -249,9 +263,12 @@ async def delete_connection(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Delete a connection. Returns 409 if any channel integrations are still linked."""
     conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
 
     linked = (
         await db.execute(
@@ -289,6 +306,7 @@ async def regenerate_verify_token(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Rotate the FB webhook verify_token and reset webhook_subscribed flag.
 
@@ -296,6 +314,8 @@ async def regenerate_verify_token(
     After rotation the new token must be re-entered in the FB App Dashboard.
     """
     conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
     if conn.platform != "facebook":
         raise HTTPException(400, "verify_token rotation is only available for Facebook connections")
 
@@ -324,9 +344,12 @@ async def get_connection_stats(
     conn_id: UUID,
     db=Depends(get_db),
     _=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Aggregate stats for a connection: channel count, conversations, messages, recency."""
     conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
 
     integration_rows = (
         await db.execute(
@@ -436,9 +459,12 @@ async def get_connection_integrations(
     conn_id: UUID,
     db=Depends(get_db),
     _=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """List ChannelIntegration rows linked to this connection with per-channel stats."""
-    await _get_or_404(db, conn_id)
+    conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
 
     integrations = (
         await db.execute(
@@ -510,13 +536,16 @@ async def update_integration_channel(
     request: Request,
     db=Depends(get_db),
     agent=Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
 ):
     """Move an existing ChannelIntegration to a different channel.
 
     Enforces the ``(channel_id, platform)`` uniqueness: if the target channel
     already has a row for this platform, respond with 409.
     """
-    await _get_or_404(db, conn_id)
+    conn = await _get_or_404(db, conn_id)
+    if org_id is not None and conn.organization_id != org_id:
+        raise HTTPException(404, "Connection not found")
 
     intg = (
         await db.execute(

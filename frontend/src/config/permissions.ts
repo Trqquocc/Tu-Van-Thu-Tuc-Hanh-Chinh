@@ -5,7 +5,11 @@
  * grouped for the Role 2 toggle panel.
  */
 
-export type Role = 'admin' | 'manager' | 'agent';
+export type Role = 'super_admin' | 'admin' | 'manager' | 'agent';
+
+/** True if role can do anything (toàn quyền hệ thống hoặc toàn quyền đơn vị). */
+export const isFullAccessRole = (r: Role | string | undefined | null): boolean =>
+  r === 'super_admin' || r === 'admin';
 
 export type FeatureKey =
   // Conversations
@@ -46,6 +50,8 @@ export type FeatureKey =
 
 export interface CapabilityResponse {
   role: Role;
+  organization_id: string | null;
+  acting_org_id: string | null;
   capabilities: Record<string, boolean>;
   overrides: Record<string, boolean>;
 }
@@ -94,7 +100,8 @@ export const MANAGER_CONFIG_LABELS: Record<string, string> = {
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: 'Quản trị viên',
+  super_admin: 'Quản trị hệ thống',
+  admin: 'Quản trị viên đơn vị',
   manager: 'Quản lý',
   agent: 'Nhân viên',
 };

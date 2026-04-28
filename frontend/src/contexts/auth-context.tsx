@@ -3,6 +3,10 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Agent } from '../types';
 import apiClient, { TOKEN_KEY } from '../api/api-client';
+import {
+  impersonate as apiImpersonate,
+  exitImpersonate as apiExitImpersonate,
+} from '../api/super-admin-api';
 
 /**
  * Login response from backend.
@@ -29,6 +33,10 @@ interface AuthContextValue {
   login: (identifier: string, password: string) => Promise<LoginStepResult>;
   completeAccessToken: (token: string) => Promise<void>;
   logout: () => void;
+  /** super_admin: impersonate an org → saves new token → navigates to /inbox */
+  switchOrg: (orgId: string) => Promise<void>;
+  /** super_admin: exit impersonation → saves new token → navigates to /super-admin/organizations */
+  exitImpersonate: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -86,8 +94,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     navigate('/login', { replace: true });
   }
 
+  async function switchOrg(orgId: string): Promise<void> {
+    const res = await apiImpersonate(orgId);
+    localStorage.setItem(TOKEN_KEY, res.access_token);
+    const meRes = await apiClient.get<Agent>('/auth/me');
+    setCurrentAgent(meRes.data);
+    navigate('/inbox', { replace: true });
+  }
+
+  async function exitImpersonate(): Promise<void> {
+    const res = await apiExitImpersonate();
+    localStorage.setItem(TOKEN_KEY, res.access_token);
+    const meRes = await apiClient.get<Agent>('/auth/me');
+    setCurrentAgent(meRes.data);
+    navigate('/super-admin/organizations', { replace: true });
+  }
+
   return (
-    <AuthContext.Provider value={{ currentAgent, isLoading, login, completeAccessToken, logout }}>
+    <AuthContext.Provider value={{ currentAgent, isLoading, login, completeAccessToken, logout, switchOrg, exitImpersonate }}>
       {children}
     </AuthContext.Provider>
   );

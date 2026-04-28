@@ -4,9 +4,19 @@ from sqlalchemy import create_engine
 
 from app.config import settings
 
-# Import Base and all models so metadata is populated
+# Import Base and all models so metadata is populated.
+# `app.models.__init__` already pulls in every model module — these named
+# imports are kept for clarity and to satisfy linters.
 from app.models.base import Base
-from app.models import Visitor, Agent, Conversation, Message, WidgetConfig, KnowledgeBaseArticle  # noqa: F401
+from app.models import (  # noqa: F401
+    Organization,
+    Visitor,
+    Agent,
+    Conversation,
+    Message,
+    WidgetConfig,
+    KnowledgeBaseArticle,
+)
 
 # Convert async URL to sync (asyncpg -> psycopg2)
 sync_url = settings.database_url.replace("+asyncpg", "")

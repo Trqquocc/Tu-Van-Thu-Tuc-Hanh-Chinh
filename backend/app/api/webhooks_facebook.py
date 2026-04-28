@@ -85,7 +85,7 @@ async def _find_integration_by_page_and_connection(
     return integration
 
 
-async def _process_entries(entries: list, integrations: dict, body: bytes) -> dict:
+async def _process_entries(entries: list, integrations: dict, body: bytes, org_id=None) -> dict:
     """Dedupe + ingest entries using resolved integrations map. Returns response dict."""
     if await is_duplicate("facebook", body):
         logger.info("FB webhook dedupe: skipping duplicate payload")
@@ -97,7 +97,7 @@ async def _process_entries(entries: list, integrations: dict, body: bytes) -> di
             continue
         messages = await facebook_adapter.parse_event({"entry": [entry]})
         for msg in messages:
-            await ingest_inbound(integration, msg)
+            await ingest_inbound(integration, msg, org_id=org_id)
     return {"ok": True}
 
 
@@ -191,7 +191,7 @@ async def fb_event_per_app(fb_app_id: str, request: Request):
         logger.warning("FB webhook connection=%s: no integration for pages %s", fb_app_id, page_ids)
         return {"ok": True, "unknown_page": True}
 
-    return await _process_entries(entries, integrations, body)
+    return await _process_entries(entries, integrations, body, org_id=conn.organization_id)
 
 
 # ---------------------------------------------------------------------------

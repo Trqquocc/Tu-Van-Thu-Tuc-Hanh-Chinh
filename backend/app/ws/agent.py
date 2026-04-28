@@ -2,21 +2,24 @@
 
 import json
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy import select
 
 from app.database import async_session
+from app.models.agent import Agent as AgentModel
 from app.services.auth import decode_token
 from app.services.conversation import save_message
 from app.services.team_scope import conversation_broadcast_target_ids
 from app.ws.manager import manager
 
 
-async def _broadcast_for_conversation(db, conv_team_id, data: dict) -> None:
-    """Send ``data`` to agents scoped to the conversation's team (or all)."""
+async def _broadcast_for_conversation(db, conv_team_id, org_id: Optional[str], data: dict) -> None:
+    """Send ``data`` to agents scoped to the conversation's team (or org)."""
     targets = await conversation_broadcast_target_ids(db, conv_team_id)
     if targets is None:
-        await manager.broadcast_to_agents(data)
+        await manager.broadcast_to_agents(data, org_id=org_id)
     else:
         await manager.broadcast_to_agent_ids(targets, data)
 
@@ -34,7 +37,21 @@ async def websocket_agent(ws: WebSocket, token: str = ""):
         return
 
     agent_id_str = str(agent_id)
-    await manager.connect_agent(agent_id_str, ws)
+
+    # Resolve org_id from DB so broadcasts are scoped correctly.
+    org_id_str: Optional[str] = None
+    try:
+        async with async_session() as db_auth:
+            ar = await db_auth.execute(
+                select(AgentModel.organization_id, AgentModel.role).where(AgentModel.id == agent_id)
+            )
+            row = ar.one_or_none()
+            if row and row.role != "super_admin" and row.organization_id is not None:
+                org_id_str = str(row.organization_id)
+    except Exception:
+        logger.exception("Failed to load org_id for agent %s", agent_id_str)
+
+    await manager.connect_agent(agent_id_str, ws, org_id=org_id_str)
 
     try:
         while True:
@@ -83,7 +100,7 @@ async def websocket_agent(ws: WebSocket, token: str = ""):
                                 "status": "agent",
                             })
                         # Notify agents scoped to the conversation's team
-                        await _broadcast_for_conversation(db, conv.assigned_team_id, {
+                        await _broadcast_for_conversation(db, conv.assigned_team_id, org_id_str, {
                             "type": "conversation_updated",
                             "conversation_id": str(conv_id),
                             "status": "agent",
@@ -178,6 +195,7 @@ async def websocket_agent(ws: WebSocket, token: str = ""):
                     await _broadcast_for_conversation(
                         db_bcast,
                         conv.assigned_team_id if conv else None,
+                        org_id_str,
                         {
                             "type": "new_message",
                             "conversation_id": conv_id,

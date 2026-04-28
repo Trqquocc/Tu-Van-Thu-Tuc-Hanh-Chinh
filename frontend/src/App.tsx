@@ -17,11 +17,16 @@ import TestSessionPage from './pages/test-session-page';
 import WidgetDemoPage from './pages/widget-demo-page';
 import ConnectionsPage from './pages/connections-page';
 import ConnectionDetailPage from './pages/connection-detail-page';
+import SuperAdminOrganizationsPage from './pages/super-admin-organizations-page';
+import SuperAdminOrganizationDetailPage from './pages/super-admin-organization-detail-page';
+import SuperAdminDashboardPage from './pages/super-admin-dashboard-page';
+
+type AppRole = 'super_admin' | 'admin' | 'manager' | 'agent';
 
 /** Redirect users whose role is NOT in `allow` to /inbox. */
-function RoleGuard({ allow, children }: { allow: Array<'admin' | 'manager' | 'agent'>; children: React.ReactNode }) {
+function RoleGuard({ allow, children }: { allow: Array<AppRole>; children: React.ReactNode }) {
   const { currentAgent } = useAuth();
-  const role = (currentAgent?.role || 'agent') as 'admin' | 'manager' | 'agent';
+  const role = (currentAgent?.role || 'agent') as AppRole;
   if (!allow.includes(role)) return <Navigate to="/inbox" replace />;
   return <>{children}</>;
 }
@@ -101,6 +106,32 @@ export default function App() {
                   </RoleGuard>
                 }
               />
+              {/* Super-admin routes */}
+              <Route
+                path="/super-admin/organizations"
+                element={
+                  <RoleGuard allow={['super_admin']}>
+                    <SuperAdminOrganizationsPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/super-admin/organizations/:id"
+                element={
+                  <RoleGuard allow={['super_admin']}>
+                    <SuperAdminOrganizationDetailPage />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/super-admin/dashboard"
+                element={
+                  <RoleGuard allow={['super_admin']}>
+                    <SuperAdminDashboardPage />
+                  </RoleGuard>
+                }
+              />
+
               {/* Legacy redirect: old /settings/facebook-apps* → /connections */}
               <Route path="/settings/facebook-apps" element={<Navigate to="/connections" replace />} />
               <Route path="/settings/facebook-apps/:id" element={<Navigate to="/connections" replace />} />

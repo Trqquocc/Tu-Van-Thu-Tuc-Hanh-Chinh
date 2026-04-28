@@ -3,6 +3,7 @@
 - List/get endpoints are available to any authenticated agent.
 - Create/update/delete and membership mutations require admin role.
 """
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +18,7 @@ from app.models.agent_team import AgentTeam, AgentTeamMember
 from app.models.channel_team import ChannelTeam
 from app.models.widget_config import WidgetConfig
 from app.services.auth import get_current_agent, require_admin
+from app.services.org_context import get_current_org_id
 
 router = APIRouter()
 
@@ -54,6 +56,7 @@ def _serialize_team(team: AgentTeam, member_count: int) -> dict:
         "id": str(team.id),
         "name": team.name,
         "description": team.description,
+        "is_default": bool(team.is_default),
         "member_count": member_count,
         "created_at": team.created_at.isoformat() if team.created_at else None,
         "updated_at": team.updated_at.isoformat() if team.updated_at else None,
@@ -97,11 +100,14 @@ def _serialize_member(member: AgentTeamMember) -> dict:
 @router.get("")
 async def list_teams(
     _agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """List all teams with member counts."""
-    # Teams
-    r = await db.execute(select(AgentTeam).order_by(AgentTeam.name))
+    stmt = select(AgentTeam).order_by(AgentTeam.name)
+    if org_id is not None:
+        stmt = stmt.where(AgentTeam.organization_id == org_id)
+    r = await db.execute(stmt)
     teams = r.scalars().all()
 
     # Counts in a single query
@@ -119,14 +125,21 @@ async def list_teams(
 async def create_team(
     body: TeamCreateRequest,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     name = body.name.strip()
-    existing = await db.execute(select(AgentTeam).where(AgentTeam.name == name))
+    # Check uniqueness within org
+    dup_stmt = select(AgentTeam).where(AgentTeam.name == name)
+    if org_id is not None:
+        dup_stmt = dup_stmt.where(AgentTeam.organization_id == org_id)
+    existing = await db.execute(dup_stmt)
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Tên nhóm đã tồn tại")
 
     team = AgentTeam(name=name, description=(body.description or None))
+    if org_id is not None:
+        team.organization_id = org_id
     db.add(team)
     await db.commit()
     await db.refresh(team)
@@ -137,9 +150,10 @@ async def create_team(
 async def get_team(
     team_id: UUID,
     _agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    r = await db.execute(
+    stmt = (
         select(AgentTeam)
         .options(
             selectinload(AgentTeam.members).selectinload(AgentTeamMember.agent),
@@ -147,6 +161,9 @@ async def get_team(
         )
         .where(AgentTeam.id == team_id)
     )
+    if org_id is not None:
+        stmt = stmt.where(AgentTeam.organization_id == org_id)
+    r = await db.execute(stmt)
     team = r.scalar_one_or_none()
     if not team:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
@@ -163,9 +180,13 @@ async def update_team(
     team_id: UUID,
     body: TeamUpdateRequest,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    stmt = select(AgentTeam).where(AgentTeam.id == team_id)
+    if org_id is not None:
+        stmt = stmt.where(AgentTeam.organization_id == org_id)
+    r = await db.execute(stmt)
     team = r.scalar_one_or_none()
     if not team:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
@@ -173,9 +194,10 @@ async def update_team(
     if body.name is not None:
         new_name = body.name.strip()
         if new_name != team.name:
-            dup = await db.execute(
-                select(AgentTeam).where(AgentTeam.name == new_name, AgentTeam.id != team_id)
-            )
+            dup_stmt = select(AgentTeam).where(AgentTeam.name == new_name, AgentTeam.id != team_id)
+            if org_id is not None:
+                dup_stmt = dup_stmt.where(AgentTeam.organization_id == org_id)
+            dup = await db.execute(dup_stmt)
             if dup.scalar_one_or_none():
                 raise HTTPException(status_code=409, detail="Tên nhóm đã tồn tại")
             team.name = new_name
@@ -195,15 +217,24 @@ async def update_team(
 async def delete_team(
     team_id: UUID,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    stmt = select(AgentTeam).where(AgentTeam.id == team_id)
+    if org_id is not None:
+        stmt = stmt.where(AgentTeam.organization_id == org_id)
+    r = await db.execute(stmt)
     team = r.scalar_one_or_none()
     if not team:
-        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        raise HTTPException(status_code=404, detail="Không tìm thấy phòng ban")
+    if team.is_default:
+        raise HTTPException(
+            status_code=400,
+            detail="Không thể xóa phòng ban mặc định của đơn vị",
+        )
     await db.delete(team)
     await db.commit()
-    return {"message": "Đã xóa nhóm"}
+    return {"message": "Đã xóa phòng ban"}
 
 
 # ---------------------------------------------------------------------------
@@ -216,10 +247,14 @@ async def add_team_members(
     team_id: UUID,
     body: TeamMembersRequest,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    # Validate team
-    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    # Validate team is in scope
+    team_stmt = select(AgentTeam).where(AgentTeam.id == team_id)
+    if org_id is not None:
+        team_stmt = team_stmt.where(AgentTeam.organization_id == org_id)
+    r = await db.execute(team_stmt)
     if not r.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
 
@@ -254,6 +289,7 @@ async def remove_team_member(
     team_id: UUID,
     agent_id: UUID,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     r = await db.execute(
@@ -280,10 +316,14 @@ async def add_team_channels(
     team_id: UUID,
     body: TeamChannelsRequest,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    # Validate team
-    r = await db.execute(select(AgentTeam).where(AgentTeam.id == team_id))
+    # Validate team is in scope
+    team_stmt = select(AgentTeam).where(AgentTeam.id == team_id)
+    if org_id is not None:
+        team_stmt = team_stmt.where(AgentTeam.organization_id == org_id)
+    r = await db.execute(team_stmt)
     if not r.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
 
@@ -316,6 +356,7 @@ async def remove_team_channel(
     team_id: UUID,
     channel_id: UUID,
     _admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     r = await db.execute(

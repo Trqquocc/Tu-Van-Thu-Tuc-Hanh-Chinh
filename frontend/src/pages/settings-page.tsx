@@ -1,6 +1,7 @@
 // Settings page: left menu (personal + org groups) + tab content panels
 import { useState } from 'react';
 import { useAuth } from '../contexts/auth-context';
+import { useBrandName } from '../hooks/use-current-org';
 import SettingsProfileTab from '../components/settings/settings-profile-tab';
 import SettingsPreferencesTab from '../components/settings/settings-preferences-tab';
 import SettingsOrganizationTab from '../components/settings/settings-organization-tab';
@@ -65,6 +66,7 @@ function MobileTab() {
 
 export default function SettingsPage() {
   const { currentAgent } = useAuth();
+  const brandName = useBrandName();
   const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
 
   function renderContent() {
@@ -115,8 +117,8 @@ export default function SettingsPage() {
 
         {/* Organization group */}
         <div>
-          <p className="px-4 mb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider">
-            Tư vấn TTHC
+          <p className="px-4 mb-1 text-xs font-semibold text-gray-400 uppercase tracking-wider truncate">
+            {brandName}
           </p>
           {ORG_ITEMS.map((item) => (
             <button

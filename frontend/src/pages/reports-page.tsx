@@ -56,7 +56,7 @@ export default function ReportsPage() {
     }
     if (id === 'inbox') {
       // Submit ticket (role 3) or handle tickets (admin/manager)
-      return has('report.submit') || role === 'admin' || role === 'manager';
+      return has('report.submit') || role === 'admin' || role === 'super_admin' || role === 'manager';
     }
     return true;
   };

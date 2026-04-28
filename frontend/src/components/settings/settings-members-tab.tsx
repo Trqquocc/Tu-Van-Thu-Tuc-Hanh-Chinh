@@ -40,7 +40,7 @@ export default function SettingsMembersTab() {
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
 
-  const isAdmin = currentAgent?.role === 'admin';
+  const isAdmin = currentAgent?.role === 'admin' || currentAgent?.role === 'super_admin';
   const isManager = currentAgent?.role === 'manager';
   // Role 1 sees both tabs [Quản lý | Nhân viên]; Role 2 only sees [Nhân viên]
   const tabs: RoleTab[] = isAdmin ? ['manager', 'agent'] : ['agent'];

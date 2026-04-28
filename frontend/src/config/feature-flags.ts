@@ -1,5 +1,5 @@
 // Global feature flags. Flip to re-enable features.
-// TEAMS_ENABLED = false hides all Agent Team UI (sidebar nav, inbox team
-// badge/button/filter, /teams route) without deleting code. Backend
-// team-scoping is also disabled when this is false.
-export const TEAMS_ENABLED = false;
+// Phase 07 (org-management): teams ARE enabled — they map to "Phòng ban"
+// inside each organization. Org-scoped uniqueness + auto-created default
+// department (is_default=true) handled at the model + migration layer.
+export const TEAMS_ENABLED = true;

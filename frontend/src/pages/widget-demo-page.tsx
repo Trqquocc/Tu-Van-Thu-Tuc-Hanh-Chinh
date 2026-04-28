@@ -52,8 +52,8 @@ export default function WidgetDemoPage() {
             </p>
           )}
           <p className="text-gray-500 text-base leading-relaxed">
-            Hệ thống chat trực tuyến hỗ trợ công dân tra cứu và tư vấn thủ tục hành chính
-            TP. Đà Nẵng. Tích hợp AI giúp phản hồi nhanh chóng, chính xác.
+            Hệ thống chat trực tuyến hỗ trợ khách hàng tư vấn và tra cứu thông tin.
+            Tích hợp AI giúp phản hồi nhanh chóng, chính xác.
           </p>
         </div>
 

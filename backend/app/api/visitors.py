@@ -83,7 +83,10 @@ async def list_visitors(
     _agent: Agent = Depends(get_current_agent),
     db: AsyncSession = Depends(get_db),
 ):
-    """List visitors with pagination."""
+    """List visitors with pagination.
+
+    # TODO Phase 03b: scope visitors by org via conversation join
+    """
     offset = (page - 1) * page_size
 
     count_result = await db.execute(select(func.count()).select_from(Visitor))

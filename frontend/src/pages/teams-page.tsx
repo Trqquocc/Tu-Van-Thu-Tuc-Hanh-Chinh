@@ -24,7 +24,7 @@ export default function TeamsPage() {
       // Auto-select first team if nothing selected yet
       setSelectedId((prev) => prev ?? rows[0]?.id ?? null);
     } catch {
-      setError('Không thể tải danh sách nhóm');
+      setError('Không thể tải danh sách phòng ban');
     } finally {
       setLoadingList(false);
     }
@@ -99,12 +99,12 @@ export default function TeamsPage() {
         <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100">
           <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
             <Users size={14} />
-            Nhóm nhân viên
+            Phòng ban
           </h2>
           <button
             onClick={() => setShowCreate(true)}
             className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors"
-            title="Tạo nhóm mới"
+            title="Tạo phòng ban mới"
           >
             <Plus size={16} />
           </button>
@@ -139,7 +139,7 @@ export default function TeamsPage() {
           />
         ) : (
           <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-            {loadingList ? 'Đang tải...' : 'Chọn một nhóm để xem chi tiết'}
+            {loadingList ? 'Đang tải...' : 'Chọn một phòng ban để xem chi tiết'}
           </div>
         )}
       </div>

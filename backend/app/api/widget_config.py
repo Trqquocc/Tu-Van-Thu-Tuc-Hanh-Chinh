@@ -1,4 +1,7 @@
 
+from typing import Optional
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +16,7 @@ from app.schemas.widget_config import (
     WidgetConfigUpdate,
 )
 from app.services.auth import get_current_agent, require_admin
+from app.services.org_context import get_current_org_id
 
 router = APIRouter()
 
@@ -58,14 +62,18 @@ async def get_public_widget_config_by_id(
 @router.get("/channels")
 async def list_channel_names(
     _agent: Agent = Depends(get_current_agent),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """List channel names (id + channel_name) for any authenticated agent."""
-    result = await db.execute(
+    stmt = (
         select(WidgetConfig.id, WidgetConfig.channel_name)
         .where(WidgetConfig.is_active.is_(True))
-        .order_by(WidgetConfig.channel_name)
     )
+    if org_id is not None:
+        stmt = stmt.where(WidgetConfig.organization_id == org_id)
+    stmt = stmt.order_by(WidgetConfig.channel_name)
+    result = await db.execute(stmt)
     return [{"id": str(row.id), "channel_name": row.channel_name} for row in result.all()]
 
 
@@ -75,10 +83,14 @@ async def list_channel_names(
 @router.get("/list", response_model=list[WidgetConfigResponse])
 async def list_channels(
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """List all channels (widget configs)."""
-    result = await db.execute(select(WidgetConfig).order_by(WidgetConfig.updated_at.desc()))
+    stmt = select(WidgetConfig).order_by(WidgetConfig.updated_at.desc())
+    if org_id is not None:
+        stmt = stmt.where(WidgetConfig.organization_id == org_id)
+    result = await db.execute(stmt)
     return result.scalars().all()
 
 
@@ -86,10 +98,14 @@ async def list_channels(
 async def create_channel(
     body: WidgetConfigCreate,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new channel."""
-    config = WidgetConfig(**body.model_dump())
+    data = body.model_dump()
+    if org_id is not None:
+        data["organization_id"] = org_id
+    config = WidgetConfig(**data)
     db.add(config)
     await db.commit()
     await db.refresh(config)
@@ -100,10 +116,14 @@ async def create_channel(
 async def get_channel(
     config_id: str,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single channel by ID."""
-    result = await db.execute(select(WidgetConfig).where(WidgetConfig.id == config_id))
+    stmt = select(WidgetConfig).where(WidgetConfig.id == config_id)
+    if org_id is not None:
+        stmt = stmt.where(WidgetConfig.organization_id == org_id)
+    result = await db.execute(stmt)
     config = result.scalar_one_or_none()
     if not config:
         raise HTTPException(status_code=404, detail="Không tìm thấy kênh")
@@ -115,10 +135,14 @@ async def update_channel(
     config_id: str,
     body: WidgetConfigUpdate,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Update a channel by ID."""
-    result = await db.execute(select(WidgetConfig).where(WidgetConfig.id == config_id))
+    stmt = select(WidgetConfig).where(WidgetConfig.id == config_id)
+    if org_id is not None:
+        stmt = stmt.where(WidgetConfig.organization_id == org_id)
+    result = await db.execute(stmt)
     config = result.scalar_one_or_none()
     if not config:
         raise HTTPException(status_code=404, detail="Không tìm thấy kênh")
@@ -136,10 +160,14 @@ async def update_channel(
 async def delete_channel(
     config_id: str,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a channel by ID."""
-    result = await db.execute(select(WidgetConfig).where(WidgetConfig.id == config_id))
+    stmt = select(WidgetConfig).where(WidgetConfig.id == config_id)
+    if org_id is not None:
+        stmt = stmt.where(WidgetConfig.organization_id == org_id)
+    result = await db.execute(stmt)
     config = result.scalar_one_or_none()
     if not config:
         raise HTTPException(status_code=404, detail="Không tìm thấy kênh")
@@ -155,15 +183,20 @@ async def delete_channel(
 async def update_active_widget_config(
     body: WidgetConfigUpdate,
     admin: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Update the active widget config (legacy single-config endpoint)."""
-    result = await db.execute(
-        select(WidgetConfig).where(WidgetConfig.is_active.is_(True)).limit(1)
-    )
+    stmt = select(WidgetConfig).where(WidgetConfig.is_active.is_(True))
+    if org_id is not None:
+        stmt = stmt.where(WidgetConfig.organization_id == org_id)
+    stmt = stmt.limit(1)
+    result = await db.execute(stmt)
     config = result.scalar_one_or_none()
     if not config:
         config = WidgetConfig()
+        if org_id is not None:
+            config.organization_id = org_id
         db.add(config)
         await db.commit()
         await db.refresh(config)

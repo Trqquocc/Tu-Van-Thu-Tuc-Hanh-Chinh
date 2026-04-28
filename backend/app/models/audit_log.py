@@ -12,6 +12,13 @@ class AuditLog(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     actor_agent_id = Column(UUID(as_uuid=True), ForeignKey("agents.id", ondelete="SET NULL"), nullable=True)
+    # NULL for super_admin global actions; set for org-scoped actions.
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     action = Column(String(64), nullable=False, index=True)  # e.g. channel.integration.connect
     target_type = Column(String(64), nullable=True)          # e.g. channel_integration
     target_id = Column(String(64), nullable=True)

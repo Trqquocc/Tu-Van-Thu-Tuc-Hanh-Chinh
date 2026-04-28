@@ -9,7 +9,7 @@ agents only see conversations whose team is either NULL or in their team list.
 """
 import uuid
 
-from sqlalchemy import Column, DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -18,10 +18,24 @@ from app.models.base import Base, TimestampMixin
 
 class AgentTeam(Base, TimestampMixin):
     __tablename__ = "agent_teams"
+    __table_args__ = (
+        # Team name unique within an organization (not globally).
+        UniqueConstraint("organization_id", "name", name="uq_agent_teams_org_name"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    name = Column(String(100), unique=True, nullable=False)
+    # Owning organization (tenant). Required after backfill migration.
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # Note: not unique globally any more — see __table_args__ for org-scoped uniqueness.
+    name = Column(String(100), nullable=False)
     description = Column(String(500), nullable=True)
+    # True for the auto-created "Mặc định" department per org; cannot be deleted.
+    is_default = Column(Boolean, nullable=False, default=False)
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

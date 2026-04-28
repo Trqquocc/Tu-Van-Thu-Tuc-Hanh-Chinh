@@ -3,6 +3,7 @@
 import logging
 import time
 import uuid
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,6 +16,7 @@ from app.models.agent import Agent
 from app.models.coze_bot import CozeBot
 from app.services.auth import get_current_agent, require_admin
 from app.services.coze import CozeService
+from app.services.org_context import get_current_org_id
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/coze-bots", tags=["Coze Bots"])
@@ -77,10 +79,14 @@ def _serialize(bot: CozeBot) -> dict:
 @router.get("")
 async def list_bots(
     _agent: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Return all Coze bots; personal_token is masked in the response."""
-    result = await db.execute(select(CozeBot).order_by(CozeBot.created_at.desc()))
+    stmt = select(CozeBot).order_by(CozeBot.created_at.desc())
+    if org_id is not None:
+        stmt = stmt.where(CozeBot.organization_id == org_id)
+    result = await db.execute(stmt)
     bots = result.scalars().all()
     return [_serialize(b) for b in bots]
 
@@ -89,6 +95,7 @@ async def list_bots(
 async def create_bot(
     body: CozeBotCreateRequest,
     _agent: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new Coze bot record."""
@@ -105,6 +112,8 @@ async def create_bot(
         personal_token=body.personal_token.strip(),
         is_active=body.is_active,
     )
+    if org_id is not None:
+        bot.organization_id = org_id
     db.add(bot)
     await db.commit()
     await db.refresh(bot)
@@ -116,10 +125,14 @@ async def update_bot(
     bot_id: UUID,
     body: CozeBotUpdateRequest,
     _agent: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Partially update a bot's fields."""
-    result = await db.execute(select(CozeBot).where(CozeBot.id == bot_id))
+    stmt = select(CozeBot).where(CozeBot.id == bot_id)
+    if org_id is not None:
+        stmt = stmt.where(CozeBot.organization_id == org_id)
+    result = await db.execute(stmt)
     bot = result.scalar_one_or_none()
     if not bot:
         raise HTTPException(status_code=404, detail="Không tìm thấy bot")
@@ -144,10 +157,14 @@ async def update_bot(
 async def delete_bot(
     bot_id: UUID,
     _agent: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a bot by ID."""
-    result = await db.execute(select(CozeBot).where(CozeBot.id == bot_id))
+    stmt = select(CozeBot).where(CozeBot.id == bot_id)
+    if org_id is not None:
+        stmt = stmt.where(CozeBot.organization_id == org_id)
+    result = await db.execute(stmt)
     bot = result.scalar_one_or_none()
     if not bot:
         raise HTTPException(status_code=404, detail="Không tìm thấy bot")
@@ -162,10 +179,14 @@ async def test_bot(
     bot_id: UUID,
     body: BotTestRequest,
     _agent: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Send a test message via the specified bot and return the response."""
-    result = await db.execute(select(CozeBot).where(CozeBot.id == bot_id))
+    stmt = select(CozeBot).where(CozeBot.id == bot_id)
+    if org_id is not None:
+        stmt = stmt.where(CozeBot.organization_id == org_id)
+    result = await db.execute(stmt)
     bot = result.scalar_one_or_none()
     if not bot:
         raise HTTPException(status_code=404, detail="Không tìm thấy bot")
@@ -196,16 +217,23 @@ async def test_bot(
 async def activate_bot(
     bot_id: UUID,
     _agent: Agent = Depends(require_admin),
+    org_id: Optional[UUID] = Depends(get_current_org_id),
     db: AsyncSession = Depends(get_db),
 ):
-    """Set this bot as the single active bot (deactivates all others)."""
-    result = await db.execute(select(CozeBot).where(CozeBot.id == bot_id))
+    """Set this bot as the single active bot (deactivates all others in same org)."""
+    stmt = select(CozeBot).where(CozeBot.id == bot_id)
+    if org_id is not None:
+        stmt = stmt.where(CozeBot.organization_id == org_id)
+    result = await db.execute(stmt)
     bot = result.scalar_one_or_none()
     if not bot:
         raise HTTPException(status_code=404, detail="Không tìm thấy bot")
 
-    # Deactivate all bots, then activate the target — two statements, one transaction
-    await db.execute(update(CozeBot).values(is_active=False))
+    # Deactivate all bots in the same org, then activate the target
+    deactivate_stmt = update(CozeBot).values(is_active=False)
+    if org_id is not None:
+        deactivate_stmt = deactivate_stmt.where(CozeBot.organization_id == org_id)
+    await db.execute(deactivate_stmt)
     bot.is_active = True
     await db.commit()
     await db.refresh(bot)

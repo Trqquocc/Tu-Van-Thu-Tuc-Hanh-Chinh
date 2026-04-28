@@ -13,11 +13,16 @@ import {
   LogOut,
   AppWindow,
   ChevronDown,
+  Building2,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useAuth } from '../contexts/auth-context';
 import { useCapabilities } from '../contexts/capabilities-context';
 import { useWebSocket } from '../hooks/use-websocket';
+import { useBrandName, useBrandLogo, useCurrentOrg } from '../hooks/use-current-org';
+import { APP_VERSION, APP_TAGLINE_FALLBACK } from '../lib/branding';
 import SidebarAssigneeSection from './sidebar-assignee-section';
+import OrgSwitcher from './super-admin/org-switcher';
 import { TEAMS_ENABLED } from '../config/feature-flags';
 import { ROLE_LABELS, Role } from '../config/permissions';
 
@@ -38,8 +43,14 @@ const WORK_ITEMS: NavItem[] = [
   { label: 'Báo cáo', path: '/reports', icon: BarChart3 },
   { label: 'Thành viên', path: '/agents', icon: UserCog, allow: ['admin', 'manager'] },
   ...(TEAMS_ENABLED
-    ? [{ label: 'Nhóm', path: '/teams', icon: UsersRound, allow: ['admin'] } as NavItem]
+    ? [{ label: 'Phòng ban', path: '/teams', icon: UsersRound, allow: ['admin'] } as NavItem]
     : []),
+];
+
+/** Items only visible to super_admin — rendered in a separate "Hệ thống" section. */
+const SYSTEM_ITEMS: NavItem[] = [
+  { label: 'Đơn vị', path: '/super-admin/organizations', icon: Building2, allow: ['super_admin'] },
+  { label: 'Dashboard hệ thống', path: '/super-admin/dashboard', icon: LayoutDashboard, allow: ['super_admin'] },
 ];
 
 const TOOL_ITEMS: NavItem[] = [
@@ -90,6 +101,15 @@ export default function SidebarNavigation() {
   const { has } = useCapabilities();
   const role = (currentAgent?.role || 'agent') as Role;
   const [toolsOpen, setToolsOpen] = useState(true);
+  const brandName = useBrandName();
+  const brandLogo = useBrandLogo();
+  const currentOrg = useCurrentOrg();
+  // super_admin global view: no org in scope (neither home nor acting)
+  const isSuperAdminGlobal = role === 'super_admin' && currentOrg === null;
+  // Subtitle: "Đa tenant · v3.1.0" for global view, "· v3.1.0" for org scope
+  const subtitle = isSuperAdminGlobal
+    ? `${APP_TAGLINE_FALLBACK} · ${APP_VERSION}`
+    : APP_VERSION;
 
   const isVisible = (item: NavItem): boolean => {
     if (item.allow && !item.allow.includes(role)) return false;
@@ -98,6 +118,7 @@ export default function SidebarNavigation() {
   };
   const visibleWorkItems = WORK_ITEMS.filter(isVisible);
   const visibleToolItems = TOOL_ITEMS.filter(isVisible);
+  const visibleSystemItems = SYSTEM_ITEMS.filter(isVisible);
 
   return (
     <aside
@@ -109,14 +130,20 @@ export default function SidebarNavigation() {
       {/* Brand */}
       <div className="px-3 py-4 border-b border-white/[0.06]">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-blue-500/30">
-            <span className="text-white text-xs font-extrabold">T</span>
-          </div>
-          <div>
-            <div className="text-white text-xs font-bold leading-tight tracking-tight">
-              Tư vấn TTHC
+          {brandLogo ? (
+            <img src={brandLogo} alt="" className="w-7 h-7 rounded-lg object-cover flex-shrink-0" />
+          ) : (
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center flex-shrink-0 shadow-sm shadow-blue-500/30">
+              <span className="text-white text-xs font-extrabold">
+                {brandName.charAt(0).toUpperCase()}
+              </span>
             </div>
-            <div className="text-white/35 text-[10px]">TP. Đà Nẵng · v3.0.0</div>
+          )}
+          <div className="min-w-0">
+            <div className="text-white text-xs font-bold leading-tight tracking-tight truncate">
+              {brandName}
+            </div>
+            <div className="text-white/35 text-[10px]">{subtitle}</div>
           </div>
         </div>
       </div>
@@ -182,7 +209,21 @@ export default function SidebarNavigation() {
           </div>
         )}
 
-        {/* Group 3: Assignees */}
+        {/* Group 3: System — super_admin only */}
+        {visibleSystemItems.length > 0 && (
+          <div className="mb-5">
+            <p className="text-[10px] font-semibold text-white/30 uppercase tracking-wider px-2.5 mb-1 select-none">
+              Hệ thống
+            </p>
+            <div className="space-y-0.5">
+              {visibleSystemItems.map((item) => (
+                <NavItemLink key={item.path} item={item} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Group 4: Assignees */}
         <SidebarAssigneeSection />
       </nav>
 
@@ -212,6 +253,9 @@ export default function SidebarNavigation() {
             </div>
           </div>
         )}
+
+        {/* Org switcher — super_admin only */}
+        <OrgSwitcher />
 
         {/* Settings link */}
         <NavLink

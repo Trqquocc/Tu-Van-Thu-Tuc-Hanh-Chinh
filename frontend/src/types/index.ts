@@ -1,8 +1,24 @@
+export interface OrganizationBrief {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  status: string;
+}
+
 export interface Agent {
   id: string;
   email: string;
   full_name: string;
   role: string;
+  /** NULL = super_admin global (no home org). */
+  organization_id: string | null;
+  /** Home organization, included by /auth/me. */
+  organization?: OrganizationBrief | null;
+  /** super_admin only — currently impersonated org id. */
+  acting_org_id?: string | null;
+  /** super_admin only — currently impersonated org details. */
+  acting_organization?: OrganizationBrief | null;
   is_active: boolean;
   totp_enabled?: boolean;
 }
@@ -33,6 +49,8 @@ export interface AgentTeam {
   id: string;
   name: string;
   description: string | null;
+  /** Auto-created default department per organization — cannot be deleted. */
+  is_default?: boolean;
   member_count: number;
   created_at: string | null;
   updated_at: string | null;

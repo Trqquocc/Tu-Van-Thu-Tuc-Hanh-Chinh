@@ -72,8 +72,19 @@ async def _get_or_create_conversation(db, visitor: Visitor, integration: Channel
     return conv, True
 
 
-async def ingest_inbound(integration: ChannelIntegration, msg: InboundMessage) -> None:
-    """Process a single inbound platform message end-to-end."""
+async def ingest_inbound(
+    integration: ChannelIntegration,
+    msg: InboundMessage,
+    org_id=None,
+) -> None:
+    """Process a single inbound platform message end-to-end.
+
+    org_id: the owning organization UUID (string or UUID). Passed through to
+    WS broadcasts so only agents of that org receive the events, and to
+    get_active_coze_service so the correct bot is used.
+    """
+    org_id_str = str(org_id) if org_id is not None else None
+
     async with async_session() as db:
         visitor, visitor_new = await _get_or_create_visitor(db, integration, msg.external_user_id)
         conv, conv_new = await _get_or_create_conversation(db, visitor, integration)
@@ -84,13 +95,13 @@ async def ingest_inbound(integration: ChannelIntegration, msg: InboundMessage) -
         asyncio.create_task(sync_new_visitor(visitor.id, integration.id))
 
     # Broadcast to agents — shape must match frontend inbox handler.
-    # Scope by the conversation's team (NULL team → everyone).
+    # Scope by the conversation's team (NULL team → org-wide) and by org.
     async with async_session() as db_bcast:
         targets = await conversation_broadcast_target_ids(db_bcast, conv.assigned_team_id)
 
     async def _send(payload: dict) -> None:
         if targets is None:
-            await manager.broadcast_to_agents(payload)
+            await manager.broadcast_to_agents(payload, org_id=org_id_str)
         else:
             await manager.broadcast_to_agent_ids(targets, payload)
 
@@ -135,7 +146,7 @@ async def ingest_inbound(integration: ChannelIntegration, msg: InboundMessage) -
         try:
             from app.services.coze import get_active_coze_service
             async with async_session() as db:
-                service = await get_active_coze_service(db)
+                service = await get_active_coze_service(db, organization_id=org_id)
             reply = await service.chat_sync(message=msg.text, user_id=str(visitor.id))
             if reply:
                 async with async_session() as db:

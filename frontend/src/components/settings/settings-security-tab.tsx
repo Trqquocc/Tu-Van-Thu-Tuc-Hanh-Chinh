@@ -11,7 +11,7 @@ interface SetupData { secret: string; otpauth_uri: string; }
 
 export default function SettingsSecurityTab() {
   const { currentAgent } = useAuth();
-  const isAdmin = currentAgent?.role === 'admin';
+  const isAdmin = currentAgent?.role === 'admin' || currentAgent?.role === 'super_admin';
 
   // Personal 2FA
   const [enabled, setEnabled] = useState<boolean>(!!currentAgent?.totp_enabled);

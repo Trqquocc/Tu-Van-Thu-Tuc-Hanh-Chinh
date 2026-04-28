@@ -1,5 +1,5 @@
 """Current-user profile + capability endpoints."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -12,8 +12,10 @@ router = APIRouter()
 
 @router.get("/capabilities")
 async def my_capabilities(
+    request: Request,
     agent: Agent = Depends(get_current_agent),
     db: AsyncSession = Depends(get_db),
 ):
     """Return current user's role + computed capability map for UI gating."""
-    return await build_capability_response(db, agent)
+    acting_org_id = getattr(request.state, "acting_org_id", None)
+    return await build_capability_response(db, agent, acting_org_id=acting_org_id)

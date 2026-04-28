@@ -63,7 +63,7 @@ export default function TeamChannelPicker({ existingChannelIds, onClose, onSubmi
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 flex-shrink-0">
-          <h3 className="text-sm font-bold text-gray-900">Gán kênh cho nhóm</h3>
+          <h3 className="text-sm font-bold text-gray-900">Gán kênh cho phòng ban</h3>
           <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600">
             <X size={16} />
           </button>

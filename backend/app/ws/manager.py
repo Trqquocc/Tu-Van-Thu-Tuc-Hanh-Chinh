@@ -1,6 +1,8 @@
 import json
 import logging
 from datetime import datetime, timezone
+from typing import Optional
+from uuid import UUID
 
 from fastapi import WebSocket
 
@@ -17,6 +19,8 @@ class ConnectionManager:
         self.agent_connections: dict[str, WebSocket] = {}
         # session_id -> connected_at timestamp (for live visitor tracking)
         self.visitor_connected_at: dict[str, str] = {}
+        # agent_id (str) -> org_id (str | None)
+        self.agent_org: dict[str, Optional[str]] = {}
 
     # -- Visitor connections --
 
@@ -51,13 +55,15 @@ class ConnectionManager:
 
     # -- Agent connections --
 
-    async def connect_agent(self, agent_id: str, ws: WebSocket):
+    async def connect_agent(self, agent_id: str, ws: WebSocket, org_id: Optional[str] = None):
         await ws.accept()
         self.agent_connections[agent_id] = ws
-        logger.info("Nhân viên kết nối: %s", agent_id)
+        self.agent_org[agent_id] = org_id
+        logger.info("Nhân viên kết nối: %s org=%s", agent_id, org_id)
 
     def disconnect_agent(self, agent_id: str):
         self.agent_connections.pop(agent_id, None)
+        self.agent_org.pop(agent_id, None)
         logger.info("Nhân viên ngắt kết nối: %s", agent_id)
 
     async def send_to_agent(self, agent_id: str, data: dict):
@@ -72,11 +78,19 @@ class ConnectionManager:
         """Return {session_id: connected_at} for all connected visitors."""
         return dict(self.visitor_connected_at)
 
-    async def broadcast_to_agents(self, data: dict):
+    async def broadcast_to_agents(self, data: dict, org_id: Optional[str] = None):
+        """Broadcast to agents.
+
+        When org_id is provided, only sends to agents whose org matches.
+        None org_id = send to ALL agents (legacy / super_admin global events).
+        """
         disconnected = []
+        payload = json.dumps(data, ensure_ascii=False, default=str)
         for agent_id, ws in self.agent_connections.items():
+            if org_id is not None and self.agent_org.get(agent_id) != org_id:
+                continue
             try:
-                await ws.send_text(json.dumps(data, ensure_ascii=False, default=str))
+                await ws.send_text(payload)
             except Exception:
                 disconnected.append(agent_id)
         for agent_id in disconnected:
@@ -100,6 +114,12 @@ class ConnectionManager:
                 disconnected.append(agent_id)
         for agent_id in disconnected:
             self.disconnect_agent(agent_id)
+
+    def _org_str(self, org_id) -> Optional[str]:
+        """Normalise org_id to string or None."""
+        if org_id is None:
+            return None
+        return str(org_id)
 
 
 # Singleton instance

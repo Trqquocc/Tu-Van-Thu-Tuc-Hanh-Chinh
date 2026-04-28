@@ -142,7 +142,7 @@ export default function TeamMemberPicker({ existingMemberIds, onClose, onSubmit 
               disabled={saving || selected.size === 0}
               className="px-3 py-1.5 text-sm bg-blue-600 text-white hover:bg-blue-700 rounded-lg disabled:opacity-50"
             >
-              {saving ? 'Đang thêm...' : 'Thêm vào nhóm'}
+              {saving ? 'Đang thêm...' : 'Thêm vào phòng ban'}
             </button>
           </div>
         </div>

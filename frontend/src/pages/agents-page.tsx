@@ -28,8 +28,9 @@ function getInitials(fullName: string): string {
 export default function AgentsPage() {
   const { currentAgent } = useAuth();
   const currentRole = (currentAgent?.role || 'agent') as Role;
-  const canManageRole2 = currentRole === 'admin';
-  const canToggleEnabled = currentRole === 'admin' || currentRole === 'manager';
+  const canManageRole2 = currentRole === 'admin' || currentRole === 'super_admin';
+  const canToggleEnabled =
+    currentRole === 'admin' || currentRole === 'super_admin' || currentRole === 'manager';
 
   // Role 2 only sees role=agent tab. Role 1 sees both.
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('agent');
