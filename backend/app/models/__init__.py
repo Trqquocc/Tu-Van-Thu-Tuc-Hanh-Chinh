@@ -18,5 +18,6 @@ from app.models.agent_team import AgentTeam, AgentTeamMember
 from app.models.channel_team import ChannelTeam
 from app.models.permission_override import PermissionOverride
 from app.models.user_report import UserReport
+from app.models.conversation_feedback import ConversationFeedback
 
-__all__ = ["Visitor", "Agent", "Conversation", "Message", "WidgetConfig", "KnowledgeBaseArticle", "CozeBot", "SystemSetting", "ChannelIntegration", "SystemAlert", "OAuthState", "OAuthPending", "WebhookEvent", "AuditLog", "FacebookApp", "Connection", "AgentTeam", "AgentTeamMember", "ChannelTeam", "PermissionOverride", "UserReport"]
+__all__ = ["Visitor", "Agent", "Conversation", "Message", "WidgetConfig", "KnowledgeBaseArticle", "CozeBot", "SystemSetting", "ChannelIntegration", "SystemAlert", "OAuthState", "OAuthPending", "WebhookEvent", "AuditLog", "FacebookApp", "Connection", "AgentTeam", "AgentTeamMember", "ChannelTeam", "PermissionOverride", "UserReport", "ConversationFeedback"]

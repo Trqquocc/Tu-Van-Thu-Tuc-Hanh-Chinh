@@ -44,6 +44,7 @@ from app.api.reports import router as reports_router
 from app.api.me import router as me_router
 from app.api.permissions import router as permissions_router
 from app.api.user_reports import router as user_reports_router
+from app.api.conversation_feedback import router as feedback_router
 from app.api.security_settings import router as security_settings_router
 from app.services.channels.token_scheduler import start_scheduler, stop_scheduler
 from app.ws.chat import router as ws_chat_router
@@ -115,6 +116,7 @@ app.include_router(reports_router, prefix="/api/reports", tags=["Báo cáo"])
 app.include_router(me_router, prefix="/api/me", tags=["Me"])
 app.include_router(permissions_router, prefix="/api/permissions", tags=["Phân quyền"])
 app.include_router(user_reports_router, prefix="/api/user-reports", tags=["Report up"])
+app.include_router(feedback_router, prefix="/api/feedback", tags=["Đánh giá"])
 app.include_router(security_settings_router, prefix="/api/settings", tags=["Cài đặt hệ thống"])
 app.include_router(smtp_settings_router, prefix="/api/settings", tags=["SMTP"])
 app.include_router(channel_integrations_router, tags=["Channel Integrations"])

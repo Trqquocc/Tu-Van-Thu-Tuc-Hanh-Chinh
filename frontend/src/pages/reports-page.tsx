@@ -1,14 +1,15 @@
 // Reports page: left sidebar navigation + content panels
 import { useState } from 'react';
-import { Users, MessageSquare, BarChart3, User, Inbox } from 'lucide-react';
+import { Users, MessageSquare, BarChart3, User, Inbox, Star } from 'lucide-react';
 import ReportsCustomerTraffic from '../components/reports/reports-customer-traffic';
 import ReportsConversations from '../components/reports/reports-conversations';
 import ReportsTeamPerformance from '../components/reports/reports-team-performance';
 import ReportsIndividualPerformance from '../components/reports/reports-individual-performance';
 import ReportsUserReports from '../components/reports/reports-user-reports';
+import ReportsFeedback from '../components/reports/reports-feedback';
 import { useCapabilities } from '../contexts/capabilities-context';
 
-type ReportView = 'customer' | 'conversations' | 'team' | 'individual' | 'inbox';
+type ReportView = 'customer' | 'conversations' | 'team' | 'individual' | 'inbox' | 'feedback';
 
 interface SidebarItem {
   id: ReportView;
@@ -20,6 +21,7 @@ interface SidebarItem {
 const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'customer', label: 'Khách hàng', icon: Users, group: 'Lưu lượng' },
   { id: 'conversations', label: 'Hội thoại', icon: MessageSquare, group: 'Lưu lượng' },
+  { id: 'feedback', label: 'Đánh giá phản hồi', icon: Star, group: 'Lưu lượng' },
   { id: 'team', label: 'Báo cáo nhóm', icon: BarChart3, group: 'Hiệu suất' },
   { id: 'individual', label: 'Báo cáo của bạn', icon: User, group: 'Hiệu suất' },
   { id: 'inbox', label: 'Báo cáo nội bộ', icon: Inbox, group: 'Nội bộ' },
@@ -33,6 +35,7 @@ const CONTENT_MAP: Record<ReportView, React.ComponentType> = {
   team: ReportsTeamPerformance,
   individual: ReportsIndividualPerformance,
   inbox: ReportsUserReports,
+  feedback: ReportsFeedback,
 };
 
 const TITLES: Record<ReportView, string> = {
@@ -41,6 +44,7 @@ const TITLES: Record<ReportView, string> = {
   team: 'Báo cáo nhóm',
   individual: 'Báo cáo của bạn',
   inbox: 'Báo cáo nội bộ',
+  feedback: 'Đánh giá phản hồi',
 };
 
 export default function ReportsPage() {

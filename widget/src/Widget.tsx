@@ -62,6 +62,7 @@ export function Widget({ serverUrl }: WidgetProps) {
   const [leadFormDone, setLeadFormDone] = useState(false);
   // Unread badge: count of bot/agent messages received while widget is closed
   const [unreadCount, setUnreadCount] = useState(0);
+  const [showFeedback, setShowFeedback] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -205,8 +206,10 @@ export function Widget({ serverUrl }: WidgetProps) {
         }
 
         case 'status_change':
-          // Could surface agent takeover UI — currently just log
           console.info('[TTHC Widget] Trạng thái thay đổi:', data.status);
+          if (data.status === 'closed') {
+            setShowFeedback(true);
+          }
           break;
 
         default:
@@ -427,6 +430,9 @@ export function Widget({ serverUrl }: WidgetProps) {
           streamingContent={streamingContent}
           onSend={handleSend}
           onClose={() => setIsOpen(false)}
+          showFeedback={showFeedback}
+          serverUrl={base}
+          sessionId={sessionId.current}
         />
       )}
       <ChatBubble

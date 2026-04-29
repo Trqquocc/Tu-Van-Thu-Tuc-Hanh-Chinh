@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import type { ChatMessage, WidgetConfig } from '../types';
 import { MessageList } from './MessageList';
 import { WelcomeScreen } from './WelcomeScreen';
+import { FeedbackPrompt } from './FeedbackPrompt';
 
 interface ChatWindowProps {
   config: WidgetConfig;
@@ -11,6 +12,9 @@ interface ChatWindowProps {
   streamingContent: string;
   onSend: (text: string) => void;
   onClose: () => void;
+  showFeedback?: boolean;
+  serverUrl?: string;
+  sessionId?: string;
 }
 
 export function ChatWindow({
@@ -21,6 +25,9 @@ export function ChatWindow({
   streamingContent,
   onSend,
   onClose,
+  showFeedback = false,
+  serverUrl = '',
+  sessionId = '',
 }: ChatWindowProps) {
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -200,62 +207,70 @@ export function ChatWindow({
           />
         )}
 
-        {/* Input bar */}
-        <div
-          style={{
-            padding: '10px 12px',
-            borderTop: '1px solid #eee',
-            display: 'flex',
-            gap: '8px',
-            alignItems: 'center',
-            flexShrink: 0,
-            backgroundColor: 'white',
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Nhập câu hỏi của bạn..."
-            disabled={!isConnected}
-            style={{
-              flexGrow: 1,
-              padding: '10px 14px',
-              borderRadius: '24px',
-              border: '1.5px solid #e0e0e0',
-              outline: 'none',
-              fontSize: '14px',
-              fontFamily: 'inherit',
-              color: '#1a1a1a',
-              backgroundColor: isConnected ? 'white' : '#f5f5f5',
-              transition: 'border-color 0.15s ease',
-            }}
-            onFocus={(e) => { e.currentTarget.style.borderColor = config.theme_color; }}
-            onBlur={(e) => { e.currentTarget.style.borderColor = '#e0e0e0'; }}
+        {/* Input bar or feedback prompt */}
+        {showFeedback ? (
+          <FeedbackPrompt
+            serverUrl={serverUrl}
+            sessionId={sessionId}
+            themeColor={config.theme_color}
           />
-          <button
-            onClick={handleSend}
-            disabled={isSendDisabled}
-            aria-label="Gửi tin nhắn"
+        ) : (
+          <div
             style={{
-              padding: '10px 18px',
-              borderRadius: '24px',
-              border: 'none',
-              backgroundColor: isSendDisabled ? '#ccc' : config.theme_color,
-              color: 'white',
-              fontWeight: 600,
-              fontSize: '14px',
-              cursor: isSendDisabled ? 'not-allowed' : 'pointer',
-              transition: 'background-color 0.15s ease',
-              fontFamily: 'inherit',
+              padding: '10px 12px',
+              borderTop: '1px solid #eee',
+              display: 'flex',
+              gap: '8px',
+              alignItems: 'center',
               flexShrink: 0,
+              backgroundColor: 'white',
             }}
           >
-            Gửi
-          </button>
-        </div>
+            <input
+              ref={inputRef}
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Nhập câu hỏi của bạn..."
+              disabled={!isConnected}
+              style={{
+                flexGrow: 1,
+                padding: '10px 14px',
+                borderRadius: '24px',
+                border: '1.5px solid #e0e0e0',
+                outline: 'none',
+                fontSize: '14px',
+                fontFamily: 'inherit',
+                color: '#1a1a1a',
+                backgroundColor: isConnected ? 'white' : '#f5f5f5',
+                transition: 'border-color 0.15s ease',
+              }}
+              onFocus={(e) => { e.currentTarget.style.borderColor = config.theme_color; }}
+              onBlur={(e) => { e.currentTarget.style.borderColor = '#e0e0e0'; }}
+            />
+            <button
+              onClick={handleSend}
+              disabled={isSendDisabled}
+              aria-label="Gửi tin nhắn"
+              style={{
+                padding: '10px 18px',
+                borderRadius: '24px',
+                border: 'none',
+                backgroundColor: isSendDisabled ? '#ccc' : config.theme_color,
+                color: 'white',
+                fontWeight: 600,
+                fontSize: '14px',
+                cursor: isSendDisabled ? 'not-allowed' : 'pointer',
+                transition: 'background-color 0.15s ease',
+                fontFamily: 'inherit',
+                flexShrink: 0,
+              }}
+            >
+              Gửi
+            </button>
+          </div>
+        )}
 
         {/* Connection status bar */}
         {!isConnected && (
