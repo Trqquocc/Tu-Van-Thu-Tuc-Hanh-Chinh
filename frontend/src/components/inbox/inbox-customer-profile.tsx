@@ -6,6 +6,7 @@ import apiClient from '../../api/api-client';
 import { CollapsibleSection, EditableInfoRow } from './inbox-profile-info-row';
 import InboxProfileLabels from './inbox-profile-labels';
 import InboxProfileActivities from './inbox-profile-activities';
+import CitizenProfileSection from '../customers/citizen-profile-section';
 
 interface Props {
   conversation: Conversation | null;
@@ -200,6 +201,11 @@ export default function InboxCustomerProfile({ conversation, onLabelsChange, onV
         ) : (
           <div className="px-4 text-xs text-gray-400 italic">Đang tải...</div>
         )}
+      </CollapsibleSection>
+
+      {/* Citizen Profile */}
+      <CollapsibleSection title="Chân dung công dân" defaultOpen={false}>
+        {visitor && <CitizenProfileSection visitorId={visitor.id} />}
       </CollapsibleSection>
 
       {/* Notes — sticky note style */}

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { X, Settings, MapPin, Tag, Plus, Eye, EyeOff, Check, Pencil } from 'lucide-react';
 import { Customer } from '../../data/mock-customers';
 import apiClient from '../../api/api-client';
+import CitizenProfileSection from './citizen-profile-section';
 
 interface Props {
   customer: Customer;
@@ -359,6 +360,11 @@ export default function CustomerProfilePanel({ customer, onClose }: Props) {
               <button onClick={() => setAddingLabel(false)} className="text-xs px-2 py-1 text-gray-500 hover:text-gray-700">Hủy</button>
             </div>
           )}
+        </div>
+
+        {/* Citizen Profile */}
+        <div className="px-4 py-3 border-b border-gray-100">
+          <CitizenProfileSection visitorId={customer.id} />
         </div>
 
         {/* Note */}
